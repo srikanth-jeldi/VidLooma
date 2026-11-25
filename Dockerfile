@@ -1,0 +1,10 @@
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev && mkdir /app/.videos && chown node:node /app/.videos
+COPY server.mjs cloud-storage.mjs index.html vidlooma-white.png ./
+USER node
+ENV VIDLOOMA_CLOUD=1 PORT=8080
+EXPOSE 8080
+CMD ["node", "server.mjs"]

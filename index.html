@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VidLooma</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f3f4ff;background:radial-gradient(ellipse at 50% 0,#22234c,#0b1020 65%);min-height:100vh;font:16px system-ui,sans-serif}header,main{max-width:880px;margin:auto;padding:28px 24px}header a{display:inline-block;max-width:100%}header img{display:block;max-width:100%;height:auto;border-radius:10px}h1{font-size:clamp(38px,7vw,68px);letter-spacing:-.06em;margin:28px 0 12px;line-height:1.02}p,label{color:#b8bfd7}.panel{margin-top:26px;background:#161c32;border:1px solid #303954;border-radius:24px;padding:24px}label,input{display:block}input{margin-top:12px;color:inherit;max-width:100%}button,a.action{display:inline-block;margin-top:18px;border:0;border-radius:12px;background:#8deaff;color:#102235;font:700 15px system-ui;padding:12px 18px;cursor:pointer;text-decoration:none}button:disabled{opacity:.6;cursor:wait}video{width:100%;display:block;border-radius:16px;background:#02040b;max-height:72vh}#link{width:100%;border:1px solid #485271;background:#0b1020;border-radius:8px;padding:12px}#status{min-height:1.4em}[hidden]{display:none!important}
+</style>
+<header><a href="/"><img src="/vidlooma-white.png" alt="VidLooma" width="240" height="80"></a></header>
+<main>
+<section id="upload">
+<h1>Upload. Share. Play.</h1>
+<p>Upload a video to create a VidLooma watch link.</p>
+<form class="panel" id="form">
+<label for="file">Video file · Up to 100 MB</label>
+<input id="file" type="file" accept="video/*,.mkv,.mov,.avi,.wmv,.flv,.webm,.m4v,.3gp,.ts,.mts,.m2ts,.mpg,.mpeg,.ogv" required>
+<div id="upload-key-row" hidden><label for="upload-key">Demo upload key</label><input id="upload-key" type="password" autocomplete="off"></div>
+<button id="submit">Upload video</button>
+<p id="status" role="status"></p>
+<div id="result" hidden>
+<label for="link">Watch link</label>
+<input id="link" readonly>
+<button id="copy" type="button">Copy link</button>
+<a class="action" id="watch">Open player</a>
+</div>
+</form>
+</section>
+<section id="player" hidden>
+<h1>Watch video</h1>
+<div class="panel"><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
+<p id="playback-status" role="status"></p>
+</section>
+</main>
+<script>
+const find = id => document.getElementById(id);
+const path = location.pathname;
+if (path.startsWith('/v/')) {
+  find('upload').hidden = true;
+  find('player').hidden = false;
+  const video = find('video');
+  video.addEventListener('contextmenu', event => event.preventDefault());
+  video.addEventListener('error', () => {
+    find('playback-status').textContent = 'This video is unavailable or cannot play in this browser.';
+  });
+  video.src = '/media/' + path.slice(3);
+}
+find('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const file = find('file').files[0];
+  const status = find('status');
+  find('result').hidden = true;
+  find('submit').disabled = true;
+  status.textContent = 'Uploading and preparing video…';
+  try {
+    const response = await fetch('/api/videos', {
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Upload-Key': find('upload-key').value }, body: file
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    find('link').value = new URL(result.path, location.origin).href;
+    find('watch').href = result.path;
+    find('result').hidden = false;
+    status.textContent = 'Video ready.';
+  } catch (error) {
+    status.textContent = error.message || 'Upload failed.';
+  } finally {
+    find('submit').disabled = false;
+  }
+});
+find('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(find('link').value);
+    find('status').textContent = 'Link copied.';
+  } catch {
+    find('link').select();
+    find('status').textContent = 'Copy the selected watch link.';
+  }
+});
+</script>
+</html>
