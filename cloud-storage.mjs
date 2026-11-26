@@ -13,18 +13,26 @@ export async function connectStorage(env) {
   });
   const Prefix = 'demo/';
   const target = id => ({ Bucket: R2_BUCKET, Key: Prefix + id + '.mp4' });
-  let used = 0;
-  let token;
-  do {
-    const result = await client.send(new ListObjectsV2Command({ Bucket: R2_BUCKET, Prefix, ContinuationToken: token }));
-    for (const item of result.Contents || []) used += item.Size;
-    token = result.NextContinuationToken;
-  } while (token);
+  async function list() {
+    const items = [];
+    let token;
+    do {
+      const result = await client.send(new ListObjectsV2Command({ Bucket: R2_BUCKET, Prefix, ContinuationToken: token }));
+      for (const item of result.Contents || []) {
+        if (/^demo\/[0-9a-f-]{36}\.mp4$/.test(item.Key)) {
+          items.push({ id: item.Key.slice(Prefix.length, -4), size: item.Size, uploadedAt: item.LastModified.getTime() });
+        }
+      }
+      token = result.NextContinuationToken;
+    } while (token);
+    return items;
+  }
   return {
-    used,
-    async put(id, file, size) {
+    used: (await list()).reduce((sum, item) => sum + item.size, 0),
+    list,
+    async put(id, file, size, name) {
       await client.send(new PutObjectCommand({
-        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4',
+        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', Metadata: { name: encodeURIComponent(name) },
       }));
     },
     async remove(id) {
@@ -33,7 +41,7 @@ export async function connectStorage(env) {
     async stat(id) {
       try {
         const result = await client.send(new HeadObjectCommand(target(id)));
-        return { size: result.ContentLength };
+        return { size: result.ContentLength, uploadedAt: result.LastModified.getTime(), name: result.Metadata?.name ? decodeURIComponent(result.Metadata.name) : null };
       } catch (error) {
         if (error.$metadata?.httpStatusCode !== 404) throw error;
       }

@@ -22,8 +22,11 @@ try {
     once(child.stdout, 'data').then(([data]) => data.toString().trim().split(' ').at(-1)),
     once(child, 'exit').then(([code]) => { throw new Error('Demo server exited: ' + code); }),
   ]);
+  const login = await fetch(base + '/api/creator/login', { method: 'POST', headers: { 'X-Creator-Password': uploadKey } });
+  assert.equal(login.status, 200);
+  const creatorCookie = login.headers.get('set-cookie').split(';')[0];
   const upload = await fetch(base + '/api/videos', {
-    method: 'POST', headers: { 'X-Upload-Key': uploadKey }, body: clip, signal: AbortSignal.timeout(30000),
+    method: 'POST', headers: { Cookie: creatorCookie }, body: clip, signal: AbortSignal.timeout(30000),
   });
   assert.equal(upload.status, 201);
   const { path } = await upload.json();
