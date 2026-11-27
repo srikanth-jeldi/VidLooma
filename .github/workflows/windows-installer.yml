@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Flutter
         run: |
-          git clone --depth 1 --branch stable https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
+          git clone --depth 1 --branch 3.47.4 https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "$env:RUNNER_TEMP\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build Windows release
