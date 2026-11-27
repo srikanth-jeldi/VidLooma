@@ -450,7 +450,7 @@ async function loadVideos(offset) {
     const response = await fetch('/api/admin/videos?offset=' + offset);
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
-    summary.textContent = result.total + ' videos · ' + (result.used / 1024 ** 2).toFixed(1) + ' MB used of '
+    summary.textContent = (result.plan === 'free' ? 'Free' : 'Premium') + ' · ' + result.retentionDays + '-day retention · ' + result.total + ' videos · ' + (result.used / 1024 ** 2).toFixed(1) + ' MB used of '
       + (result.cap / 1024 ** 2).toFixed(0) + ' MB';
     for (const video of result.videos) {
       const row = document.createElement('li');

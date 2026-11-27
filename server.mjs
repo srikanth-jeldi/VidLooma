@@ -43,7 +43,13 @@ function canPlay(req, id) {
 }
 
 const maxBytes = 100 * 1024 * 1024;
-const cap = 1024 * 1024 * 1024;
+const plan = process.env.VIDLOOMA_CREATOR_PLAN || 'free';
+const planRetention = { free: 60, premium90: 90, premium120: 120 };
+if (!Object.hasOwn(planRetention, plan)) throw new Error('Invalid VidLooma creator plan.');
+const retentionDays = planRetention[plan];
+const storageGiB = Number(process.env.VIDLOOMA_STORAGE_GIB || '5');
+if (![5, 10, 15, 20].includes(storageGiB)) throw new Error('Invalid VidLooma creator storage quota.');
+const cap = storageGiB * 1024 ** 3;
 let reserved = storage?.used ?? 0;
 const { readdir } = await import('node:fs/promises');
 for (const file of await readdir(folder)) {
@@ -184,7 +190,7 @@ async function upload(req, res) {
     return respond(res, 400, { error: 'Choose a video up to 100 MB.' });
   }
   if (converting) return respond(res, 429, { error: 'A video is processing. Try again shortly.' });
-  if (reserved + length > cap) return respond(res, 507, { error: 'The local demo storage is full.' });
+  if (reserved + length > cap) return respond(res, 507, { error: 'Your creator storage is full.' });
 
   const suppliedName = req.headers['x-video-name'];
   let name = 'Untitled video';
@@ -218,12 +224,12 @@ async function upload(req, res) {
     }
     const { size } = await stat(output);
     if (size >= maxBytes || reserved + size > cap) {
-      return respond(res, 507, { error: 'The converted video exceeds the demo storage limit.' });
+      return respond(res, 507, { error: 'The converted video exceeds the upload or storage limit.' });
     }
-    if (storage) await storage.put(id, output, size, name);
+    if (storage) await storage.put(id, output, size, name, retentionDays);
     else {
       const metadata = new URL(id + '.json', folder);
-      await writeFile(metadata, JSON.stringify({ name }), { flag: 'wx' });
+      await writeFile(metadata, JSON.stringify({ name, retentionDays }), { flag: 'wx' });
       try {
         await rename(output, new URL(id + '.mp4', folder));
       } catch (error) {
@@ -242,7 +248,12 @@ async function upload(req, res) {
   }
 }
 
-const retentionMs = 60 * 24 * 60 * 60 * 1000;
+const dayMs = 24 * 60 * 60 * 1000;
+
+function expirationTime(video) {
+  const days = [60, 90, 120].includes(video.retentionDays) ? video.retentionDays : 60;
+  return video.uploadedAt + days * dayMs;
+}
 
 async function videoInfo(id) {
   if (storage) return storage.stat(id);
@@ -252,7 +263,7 @@ async function videoInfo(id) {
       if (error.code !== 'ENOENT') throw error;
       return '{}';
     });
-    return { size: file.size, uploadedAt: file.mtimeMs, name: JSON.parse(metadata).name };
+    return { ...JSON.parse(metadata), size: file.size, uploadedAt: file.mtimeMs };
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
@@ -272,16 +283,16 @@ async function listVideos(offset) {
   indexed.sort((a, b) => b.uploadedAt - a.uploadedAt || a.id.localeCompare(b.id));
   const videos = (await Promise.all(indexed.slice(offset, offset + 20).map(async entry => {
     const details = storage ? await videoInfo(entry.id) : entry;
-    return details && { id: entry.id, ...details, expiresAt: details.uploadedAt + retentionMs };
+    return details && { id: entry.id, ...details, expiresAt: expirationTime(details) };
   }))).filter(Boolean);
-  return { videos, total: indexed.length, used: reserved, cap };
+  return { videos, total: indexed.length, used: reserved, cap, plan, retentionDays };
 }
 
 async function serveMedia(req, res, id) {
   const file = new URL(id + '.mp4', folder);
   const info = await videoInfo(id);
   if (!info) return respond(res, 404, { error: 'Video unavailable.' });
-  if (Date.now() >= info.uploadedAt + retentionMs) return respond(res, 410, { error: 'Video expired.' });
+  if (Date.now() >= expirationTime(info)) return respond(res, 410, { error: 'Video expired.' });
 
   const size = info.size;
   let start = 0;
@@ -320,7 +331,7 @@ async function deleteVideo(id, cutoff = Infinity) {
   try {
     const video = await videoInfo(id);
     if (!video) return 'missing';
-    if (video.uploadedAt > cutoff) return 'retained';
+    if (expirationTime(video) > cutoff) return 'retained';
     if (storage) {
       await storage.remove(id);
     } else {
@@ -338,9 +349,9 @@ async function deleteVideo(id, cutoff = Infinity) {
 
 async function cleanExpiredVideos() {
   try {
-    const cutoff = Date.now() - retentionMs;
+    const cutoff = Date.now();
     for (const video of await videoEntries()) {
-      if (video.uploadedAt > cutoff) continue;
+      if (video.uploadedAt + 60 * dayMs > cutoff) continue;
       try {
         await deleteVideo(video.id, cutoff);
       } catch {
@@ -409,14 +420,14 @@ const server = createServer(async (req, res) => {
       if (!match) return respond(res, 404, { error: 'Video unavailable.' });
       const details = await videoInfo(match[1]);
       if (!details) return respond(res, 404, { error: 'Video unavailable.' });
-      if (Date.now() >= details.uploadedAt + retentionMs) return respond(res, 410, { error: 'Video expired.' });
+      if (Date.now() >= expirationTime(details)) return respond(res, 410, { error: 'Video expired.' });
       return respond(res, 200, { title: details.name || 'Shared video', size: details.size, uploadedAt: details.uploadedAt });
     }
     const watch = watchRoute.exec(path);
     if (req.method === 'GET' && (path === '/' || path === '/creator' || watch)) {
       if (watch) {
         const info = await videoInfo(watch[1]);
-        if (info && Date.now() >= info.uploadedAt + retentionMs) {
+        if (info && Date.now() >= expirationTime(info)) {
           return res.writeHead(410, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Video expired.');
         }
       }

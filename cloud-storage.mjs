@@ -30,9 +30,9 @@ export async function connectStorage(env) {
   return {
     used: (await list()).reduce((sum, item) => sum + item.size, 0),
     list,
-    async put(id, file, size, name) {
+    async put(id, file, size, name, retentionDays) {
       await client.send(new PutObjectCommand({
-        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', Metadata: { name: encodeURIComponent(name) },
+        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays) },
       }));
     },
     async remove(id) {
@@ -41,7 +41,7 @@ export async function connectStorage(env) {
     async stat(id) {
       try {
         const result = await client.send(new HeadObjectCommand(target(id)));
-        return { size: result.ContentLength, uploadedAt: result.LastModified.getTime(), name: result.Metadata?.name ? decodeURIComponent(result.Metadata.name) : null };
+        return { size: result.ContentLength, uploadedAt: result.LastModified.getTime(), name: result.Metadata?.name ? decodeURIComponent(result.Metadata.name) : null, retentionDays: Number(result.Metadata?.retentiondays) };
       } catch (error) {
         if (error.$metadata?.httpStatusCode !== 404) throw error;
       }
