@@ -5,16 +5,87 @@
 <title>VidLooma</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#f3f4ff;background:radial-gradient(ellipse at 50% 0,#22234c,#0b1020 65%);min-height:100vh;font:16px system-ui,sans-serif}header,main{max-width:880px;margin:auto;padding:28px 24px}header a{display:inline-block;max-width:100%}header img{display:block;max-width:100%;height:auto;border-radius:10px}h1{font-size:clamp(38px,7vw,68px);letter-spacing:-.06em;margin:28px 0 12px;line-height:1.02}p,label{color:#b8bfd7}.panel{margin-top:26px;background:#161c32;border:1px solid #303954;border-radius:24px;padding:24px}label,input{display:block}input{margin-top:12px;color:inherit;max-width:100%}button,a.action{display:inline-block;margin-top:18px;border:0;border-radius:12px;background:#8deaff;color:#102235;font:700 15px system-ui;padding:12px 18px;cursor:pointer;text-decoration:none}button:disabled{opacity:.6;cursor:wait}video{width:100%;display:block;border-radius:16px;background:#02040b;max-height:72vh}#link{width:100%;border:1px solid #485271;background:#0b1020;border-radius:8px;padding:12px}#status{min-height:1.4em}[hidden]{display:none!important}
-.player-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px}
-.player-tools button,.player-tools select{margin:0;border:1px solid #485271;background:#202941;color:#f3f4ff;border-radius:10px;padding:8px 12px;min-height:44px;font:600 14px system-ui}
-.player-tools button:disabled{cursor:default}
-.player-tools label{display:flex;align-items:center;gap:6px}
+.player-shell{position:relative;isolation:isolate;overflow:hidden;border-radius:16px;background:#02040b}
+.player-shell video{border-radius:0;min-height:190px}
+.player-overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:12px;background:linear-gradient(180deg,#050817c9,transparent 28%,transparent 55%,#050817ed);pointer-events:none}
+.player-overlay button,.player-overlay input,.player-overlay select,.magic-panel{pointer-events:auto}
+.player-top{align-self:flex-end}
+.player-center{display:flex;align-items:center;justify-content:center;gap:8px}
+.player-controls{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+.player-overlay button,.player-overlay select{margin:0;border:1px solid #7380ac80;border-radius:14px;background:#151c35eb;color:#fff;min-height:44px;padding:8px 12px;font:650 14px system-ui}
+.player-overlay [data-fullscreen]{display:grid;place-items:center;width:44px;padding:0}.player-overlay [data-fullscreen] svg{width:18px;height:18px}.magic-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.magic-heading strong{margin:0}.magic-heading button{width:44px;padding:0}
+.player-overlay .play-toggle{background:linear-gradient(135deg,#9af3ff,#a6a0ff);color:#141735;min-width:66px}
+.player-overlay input[type=range]{width:100%;min-width:0;margin:0;accent-color:#9ceaff}
+.player-time{font-variant-numeric:tabular-nums;font-size:12px;white-space:nowrap}
+.magic-panel{position:absolute;right:12px;top:64px;bottom:auto;max-height:calc(100% - 76px);overflow:auto;width:min(270px,calc(100% - 24px));padding:12px;border:1px solid #6675a2;border-radius:16px;background:#131a31;box-shadow:0 12px 32px #0009}
+.magic-panel strong{display:block;margin-bottom:8px}
+.magic-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.magic-row label{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.player-shell:fullscreen{display:grid;place-items:center;width:100%;height:100%}
+.player-shell:fullscreen video{max-height:100%;height:100%;object-fit:contain}
 #local-preview{margin-top:16px}
+@media(max-width:540px){.panel{padding:12px}.player-overlay{padding:8px}.player-controls{gap:5px}.player-time{font-size:10px}}
+header{padding-block:18px}
+header img{width:156px}
+main{padding-top:8px}
+#local-player,#player>.panel{padding:0;border:0;background:transparent;margin-top:18px}
+#local-player h1,#local-player h2{margin:0 0 8px}
+#local-preview{margin-top:14px}
+.player-shell{border:1px solid #6a78ab55;border-radius:20px;box-shadow:0 16px 48px #03051099}
+.player-shell video{min-height:280px;object-fit:contain}
+.player-overlay{padding:12px;background:linear-gradient(180deg,#070a19b8,transparent 27%,transparent 56%,#070a19ee)}
+.player-top{align-self:stretch;display:flex;justify-content:flex-end}
+.player-overlay button,.player-overlay select{border:1px solid #a6b2e02f;background:#151d34ed;border-radius:12px}
+.player-overlay button:focus-visible,.player-overlay input:focus-visible,.player-overlay select:focus-visible{outline:2px solid #8eeaff;outline-offset:2px}
+.player-overlay [data-menu]{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent}.player-overlay [data-menu]::before{content:"";position:absolute;inset:8px;border:1px solid #a6b2e04d;border-radius:9px;background:rgba(12,19,38,.28)}.player-overlay [data-menu] svg{position:relative}
+.player-center button{border-radius:50%;width:44px;padding:0;min-width:0;font-size:12px}
+.player-center .play-toggle{width:52px;min-width:52px;height:52px;font-size:13px;box-shadow:0 4px 20px #8edded44}
+.player-controls{padding:0 4px;grid-template-columns:minmax(0,1fr) auto auto}
+.player-controls [data-progress]{grid-column:1;grid-row:1}
+.player-controls [data-current]{grid-column:2;grid-row:1;color:#dce6ff}
+.player-controls [data-fullscreen]{grid-column:3;grid-row:1;background:transparent;border-color:transparent}
+.magic-panel{right:12px;top:auto;bottom:62px;max-height:calc(100% - 123px);width:min(286px,calc(100% - 24px));background:rgba(12,19,38,.48);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:#8193c855;border-radius:16px;padding:10px 12px}
+.magic-heading{border-bottom:1px solid #8193c830;padding-bottom:4px}
+.magic-heading button{background:transparent;border:0}
+.magic-row{margin-top:6px}.magic-row button,.magic-row select{background:rgba(16,25,47,.34)}.magic-panel strong,.magic-row label{color:#fff;text-shadow:0 1px 3px #000}
+#local-file{color:#c6d0ec}
+#local-file::file-selector-button{border:1px solid #8193c855;border-radius:9px;padding:9px 12px;margin-right:8px;background:#202a47;color:#f6f8ff;font-weight:650}
+@media(max-width:540px){
+  header,main{padding-inline:14px}
+  .player-shell{border-radius:14px}
+  .player-overlay{padding:8px}
+  .magic-panel{right:8px;bottom:58px;width:min(286px,calc(100% - 16px));max-height:calc(100% - 112px)}
+  .player-controls{padding:0}
+}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border-radius:10px;color:#daf4ff;text-decoration:none;white-space:nowrap}
+#home h1,#player h1,#upload h1{font-size:clamp(32px,6vw,52px);overflow-wrap:anywhere}
+#home .panel,#watch-card{display:grid;gap:12px}
+#home .panel label,#watch-title{color:#f4f7ff}
+#home .panel input,#creator-password{width:100%;background:#0b1428;border:1px solid #516184;color:#f4f7ff;border-radius:10px;padding:12px;margin:0;font-size:16px}
+#home .panel button,#watch-card button{justify-self:start;margin:0}
+.watch-meta,.ad-preview{color:#b8c5df;font-size:14px;margin:0}
+.ad-preview{padding:12px;border:1px dashed #61749b;border-radius:12px}
+#playback-video-container{margin-top:12px}
+#creator-password{margin-top:10px}
+@media(max-width:440px){header img{width:126px}.creator-entry{font-size:13px}}
+#demo-ad{width:min(90vw,420px);color:#eff5ff;background:#162238;border:1px solid #516184;border-radius:16px;padding:22px}
+#demo-ad::backdrop{background:#020714b9}
 </style>
-<header><a href="/"><img src="/vidlooma-white.png" alt="VidLooma" width="240" height="80"></a></header>
+<header><a href="/"><img src="/vidlooma-white.png" alt="VidLooma" width="240" height="80"></a><a class="creator-entry" href="/creator">Creator sign-in</a></header>
 <main>
+<section id="home" hidden>
+<h1>Open a video link</h1>
+<form class="panel" id="paste-link">
+<label for="watch-url">VidLooma watch link</label>
+<input id="watch-url" type="url" inputmode="url" placeholder="https://…/v/…" required>
+<button type="submit">Open link</button>
+<p id="link-status" class="watch-meta" role="status"></p>
+</form>
+<p class="ad-preview" id="home-ad" hidden>Advertisement placement · Demo</p>
+</section>
 <section id="upload">
-<h1>Upload. Share. Play.</h1>
+<h1>Creator Studio</h1>
 <p>Upload a video to create a VidLooma watch link.</p>
 <form class="panel" id="creator-login" hidden>
 <label for="creator-password">Creator password</label>
@@ -55,78 +126,193 @@
 <button id="video-next" type="button" hidden>Next</button>
 </section>
 <section id="player" hidden>
-<h1>Watch video</h1>
-<div class="panel"><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
+<div class="panel" id="watch-card">
+<h1 id="watch-title">Shared video</h1>
+<p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
+<button type="button" id="open-video" disabled>Play video</button>
+<p class="ad-preview" id="watch-ad" hidden>Advertisement placement · Demo</p>
+</div>
+<div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
 <p id="playback-status" role="status"></p>
 </section>
+<dialog id="demo-ad">
+  <h2>Advertisement preview</h2>
+  <p id="demo-ad-time" role="status"></p>
+  <form method="dialog"><button>Skip preview</button></form>
+</dialog>
 </main>
 <script>
 const find = id => document.getElementById(id);
 const path = location.pathname;
+const adPreview = new URLSearchParams(location.search).get('preview-ads') === '1';
+async function previewAd() {
+  const dialog = find('demo-ad');
+  if (!adPreview || dialog.open || typeof dialog.showModal !== 'function') return;
+  const label = find('demo-ad-time');
+  const deadline = Date.now() + 15000;
+  const update = () => {
+    const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+    label.textContent = 'Demo break · ' + seconds + ' seconds left';
+    if (!seconds) dialog.close();
+  };
+  dialog.showModal();
+  update();
+  const timer = setInterval(update, 250);
+  await new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+  clearInterval(timer);
+}
+const onHome = path === '/';
+const onCreator = path === '/creator';
+find('home').hidden = !onHome;
+find('upload').hidden = !onCreator;
+if (!onCreator) find('admin-videos').hidden = true;
+if (onCreator) find('local-player').hidden = true;
+if (adPreview) {
+  find('home-ad').hidden = false;
+  find('watch-ad').hidden = false;
+}
+find('paste-link').addEventListener('submit', event => {
+  event.preventDefault();
+  const status = find('link-status');
+  try {
+    const link = new URL(find('watch-url').value.trim());
+    if (link.origin !== location.origin || !/^\/v\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(link.pathname)) throw new Error();
+    location.assign(link.pathname + (adPreview ? '?preview-ads=1' : ''));
+  } catch {
+    status.textContent = 'Enter a valid VidLooma watch link.';
+  }
+});
 
 function addPlayerTools(video, status) {
-  const tools = document.createElement('div');
-  tools.className = 'player-tools';
-  tools.setAttribute('role', 'group');
-  tools.setAttribute('aria-label', 'Playback tools');
-
-  const button = (text, label, action) => {
-    const control = document.createElement('button');
-    control.type = 'button';
-    control.textContent = text;
-    control.setAttribute('aria-label', label);
-    control.addEventListener('click', action);
-    tools.append(control);
-    return control;
-  };
-  const seek = seconds => {
-    if (!Number.isFinite(video.duration)) return;
-    video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + seconds));
-  };
-  const back = button('−10s', 'Back 10 seconds', () => seek(-10));
-  const forward = button('+10s', 'Forward 10 seconds', () => seek(10));
-  const mute = button('Mute', 'Mute', () => { video.muted = !video.muted; });
-  video.addEventListener('volumechange', () => {
-    const label = video.muted ? 'Unmute' : 'Mute';
-    mute.textContent = label;
-    mute.setAttribute('aria-label', label);
-  });
-
-  const speedLabel = document.createElement('label');
-  speedLabel.textContent = 'Speed';
-  const speed = document.createElement('select');
-  for (const rate of [0.5, 0.75, 1, 1.25, 1.5, 2]) {
-    speed.add(new Option(rate + '×', rate, rate === 1, rate === 1));
+  const shell = document.createElement('div');
+  shell.className = 'player-shell';
+  video.before(shell);
+  shell.append(video);
+  const overlay = document.createElement('div');
+  overlay.className = 'player-overlay';
+  overlay.innerHTML = `
+    <div class="player-top"><button type="button" data-menu aria-label="Magic Menu" title="Magic Menu" aria-expanded="false" aria-haspopup="true"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0.8 9.85 6.15 15.2 8 9.85 9.85 8 15.2 6.15 9.85 0.8 8 6.15 6.15Z"/></svg></button></div>
+    <div class="player-center">
+      <button type="button" data-back aria-label="Back 10 seconds">−10s</button>
+      <button type="button" class="play-toggle" data-play>Play</button>
+      <button type="button" data-forward aria-label="Forward 10 seconds">+10s</button>
+    </div>
+    <div class="player-controls">
+      <span class="player-time" data-current>0:00</span>
+      <input type="range" data-progress min="0" max="0" step="0.1" value="0" aria-label="Video progress">
+      <button type="button" data-fullscreen aria-label="Enter fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button>
+    </div>
+    <div class="magic-panel" data-panel hidden>
+      <div class="magic-heading"><strong>Magic Menu</strong><button type="button" data-close aria-label="Close Magic Menu">×</button></div>
+      <div class="magic-row">
+        <button type="button" data-down aria-label="Volume down">Vol −</button>
+        <button type="button" data-up aria-label="Volume up">Vol +</button>
+        <button type="button" data-mute>Mute</button>
+      </div>
+      <div class="magic-row"><label>Volume <input type="range" data-volume min="0" max="1" step="0.05" value="1"></label></div>
+      <div class="magic-row"><label>Speed <select data-speed>
+        <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
+        <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
+      </select></label></div>
+    </div>`;
+  shell.append(overlay);
+  const get = name => overlay.querySelector('[data-' + name + ']');
+  const menu = get('menu');
+  const panel = get('panel');
+  const progress = get('progress');
+  const volume = get('volume');
+  const play = get('play');
+  let timer;
+  function setMenu(open) {
+    panel.hidden = !open;
+    menu.setAttribute('aria-expanded', String(open));
   }
-  speed.addEventListener('change', () => { video.playbackRate = Number(speed.value); });
-  video.addEventListener('ratechange', () => {
-    if ([...speed.options].some(option => Number(option.value) === video.playbackRate)) {
-      speed.value = video.playbackRate;
+  function showControls() {
+    overlay.hidden = false;
+    clearTimeout(timer);
+    if (!video.paused || !panel.hidden) {
+      timer = setTimeout(() => {
+        if (overlay.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) return;
+        setMenu(false);
+        overlay.hidden = !video.paused;
+      }, 3000);
     }
-  });
-  speedLabel.append(speed);
-  tools.append(speedLabel);
-
-  const fullscreen = button('Fullscreen', 'Fullscreen', async () => {
+  }
+  const format = seconds => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');
+  function updateProgress() {
+    const available = Number.isFinite(video.duration) && video.duration > 0;
+    get('back').disabled = get('forward').disabled = progress.disabled = !available;
+    progress.max = available ? video.duration : 0;
+    progress.value = available ? video.currentTime : 0;
+    get('current').textContent = available ? format(video.currentTime) + ' / ' + format(video.duration) : '0:00';
+  }
+  function seek(time) {
+    if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, Math.min(video.duration, time));
+  }
+  function setVolume(level) {
+    const next = Math.max(0, Math.min(1, level));
+    video.volume = next;
+    video.muted = next === 0;
+    volume.value = video.volume;
+    if (Math.abs(video.volume - next) > 0.01) status.textContent = 'Use your device volume buttons.';
+  }
+  play.onclick = async () => {
+    if (!video.paused) return video.pause();
+    try { await video.play(); } catch { status.textContent = 'Could not start playback.'; }
+  };
+  get('back').onclick = () => seek(video.currentTime - 10);
+  get('forward').onclick = () => seek(video.currentTime + 10);
+  progress.oninput = () => seek(Number(progress.value));
+  get('down').onclick = () => setVolume(video.volume - 0.1);
+  get('up').onclick = () => setVolume(video.volume + 0.1);
+  volume.oninput = () => setVolume(Number(volume.value));
+  get('mute').onclick = () => { video.muted = !video.muted; };
+  get('speed').onchange = event => { video.playbackRate = Number(event.target.value); };
+  menu.onclick = () => { setMenu(panel.hidden); showControls(); };
+  get('close').onclick = () => { setMenu(false); menu.focus(); showControls(); };
+  panel.addEventListener('input', showControls);
+  panel.addEventListener('click', showControls);
+  get('fullscreen').onclick = async () => {
     try {
-      if (document.fullscreenElement === video) await document.exitFullscreen();
-      else if (video.requestFullscreen) await video.requestFullscreen();
+      if (document.fullscreenElement === shell) await document.exitFullscreen();
+      else if (shell.requestFullscreen) await shell.requestFullscreen();
       else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
       else throw new Error();
     } catch {
-      status.textContent = 'Fullscreen is unavailable on this device.';
+      if (video.webkitEnterFullscreen) {
+        try { video.webkitEnterFullscreen(); return; } catch {}
+      }
+      status.textContent = 'Fullscreen is unavailable in this browser.';
     }
-  });
-  const update = () => {
-    back.disabled = forward.disabled = !Number.isFinite(video.duration);
-    fullscreen.disabled = video.readyState === 0;
   };
-  video.addEventListener('loadedmetadata', update);
-  video.addEventListener('durationchange', update);
-  video.addEventListener('emptied', update);
-  update();
-  video.after(tools);
+  shell.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !panel.hidden) { setMenu(false); menu.focus(); showControls(); }
+  });
+  shell.addEventListener('focusin', showControls);
+  shell.addEventListener('pointermove', event => { if (event.pointerType === 'mouse') showControls(); });
+  video.addEventListener('click', () => {
+    if (!panel.hidden) { setMenu(false); showControls(); }
+    else if (overlay.hidden || video.paused) showControls();
+    else { clearTimeout(timer); overlay.hidden = true; }
+  });
+  video.tabIndex = 0;
+  video.addEventListener('keydown', event => {
+    if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); showControls(); play.click(); }
+  });
+  for (const event of ['loadedmetadata', 'durationchange', 'timeupdate', 'emptied']) {
+    video.addEventListener(event, updateProgress);
+  }
+  for (const event of ['play', 'pause', 'ended']) {
+    video.addEventListener(event, () => { play.textContent = video.paused ? 'Play' : 'Pause'; showControls(); });
+  }
+  video.addEventListener('volumechange', () => {
+    volume.value = video.volume;
+    get('mute').textContent = video.muted ? 'Unmute' : 'Mute';
+  });
+  updateProgress();
+  video.controls = false;
 }
+
 if (path.startsWith('/v/')) {
   find('upload').hidden = true;
   find('player').hidden = false;
@@ -137,7 +323,24 @@ if (path.startsWith('/v/')) {
     find('playback-status').textContent = 'This video is unavailable or cannot play in this browser.';
   });
   addPlayerTools(video, find('playback-status'));
-  video.src = '/media/' + path.slice(3);
+  const openVideo = find('open-video');
+  const id = path.slice(3);
+  fetch('/api/watch/' + id).then(async response => {
+    const details = await response.json();
+    if (!response.ok) throw new Error(details.error);
+    find('watch-title').textContent = details.title;
+    find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
+      + new Date(details.uploadedAt).toLocaleDateString();
+    openVideo.disabled = false;
+  }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
+  openVideo.addEventListener('click', async () => {
+    openVideo.disabled = true;
+    await previewAd();
+    find('playback-video-container').hidden = false;
+    openVideo.hidden = true;
+    video.src = '/media/' + id;
+    video.play().catch(() => { find('playback-status').textContent = 'Tap play to start the video.'; });
+  });
 }
 if (!path.startsWith('/v/')) {
   const localVideo = find('local-video');
@@ -201,6 +404,7 @@ find('form').addEventListener('submit', async event => {
     if (!response.ok) throw new Error(result.error);
     find('link').value = new URL(result.path, location.origin).href;
     find('watch').href = result.path;
+    await previewAd();
     find('result').hidden = false;
     status.textContent = 'Video ready.';
     if (!find('admin-videos').hidden) loadVideos(0);

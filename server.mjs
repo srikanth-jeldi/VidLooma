@@ -263,8 +263,16 @@ const server = createServer(async (req, res) => {
       if (!canPlay(req, media[1])) return respond(res, 403, { error: 'Open the watch link to play this video.' });
       return await serveMedia(req, res, media[1]);
     }
+    if (req.method === 'GET' && path.startsWith('/api/watch/')) {
+      const match = watchRoute.exec(path.replace('/api/watch/', '/v/'));
+      if (!match) return respond(res, 404, { error: 'Video unavailable.' });
+      const details = await videoInfo(match[1]);
+      if (!details) return respond(res, 404, { error: 'Video unavailable.' });
+      if (Date.now() >= details.uploadedAt + retentionMs) return respond(res, 410, { error: 'Video expired.' });
+      return respond(res, 200, { title: details.name || 'Shared video', size: details.size, uploadedAt: details.uploadedAt });
+    }
     const watch = watchRoute.exec(path);
-    if (req.method === 'GET' && (path === '/' || watch)) {
+    if (req.method === 'GET' && (path === '/' || path === '/creator' || watch)) {
       if (watch) {
         const info = await videoInfo(watch[1]);
         if (info && Date.now() >= info.uploadedAt + retentionMs) {
