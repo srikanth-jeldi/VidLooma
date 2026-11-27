@@ -68,6 +68,8 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 .ad-preview{padding:12px;border:1px dashed #61749b;border-radius:12px}
 #playback-video-container{margin-top:12px}
 #creator-password{margin-top:10px}
+.google-signin{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;background:#fff;color:#1f1f1f;text-decoration:none;border:1px solid #747775;border-radius:22px;font-weight:600}
+.google-signin:focus-visible{outline:3px solid #95eaff;outline-offset:4px}
 @media(max-width:440px){header img{width:126px}.creator-entry{font-size:13px}}
 #demo-ad{width:min(90vw,420px);color:#eff5ff;background:#162238;border:1px solid #516184;border-radius:16px;padding:22px}
 #demo-ad::backdrop{background:#020714b9}
@@ -87,6 +89,10 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <section id="upload">
 <h1>Creator Studio</h1>
 <p>Upload a video to create a VidLooma watch link.</p>
+<section class="panel" id="creator-google" hidden>
+<a class="google-signin" href="/api/creator/google">Continue with Google</a>
+<p id="google-status" role="status"></p>
+</section>
 <form class="panel" id="creator-login" hidden>
 <label for="creator-password">Creator password</label>
 <input id="creator-password" type="password" autocomplete="current-password" required>
@@ -365,6 +371,15 @@ if (!path.startsWith('/v/')) {
   });
 }
 
+if (onCreator) {
+  const signInResult = new URLSearchParams(location.search).get('signin');
+  if (signInResult === 'failed' || signInResult === 'denied') {
+    find('google-status').textContent = signInResult === 'denied'
+      ? 'This Google account does not have Creator Studio access.'
+      : 'Google sign-in could not be completed. Please try again.';
+    history.replaceState(null, '', '/creator');
+  }
+}
 find('creator-login').addEventListener('submit', async event => {
   event.preventDefault();
   const status = find('login-status');
@@ -452,6 +467,25 @@ async function loadVideos(offset) {
         link.textContent = 'Watch';
         row.append(' ', link);
       }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Delete';
+      remove.addEventListener('click', async () => {
+        const name = video.name || 'this video';
+        if (!window.confirm('Permanently delete ' + name + ' and disable its watch link?')) return;
+        remove.disabled = true;
+        try {
+          const response = await fetch('/api/admin/videos/' + video.id, {
+            method: 'DELETE', headers: { 'X-VidLooma-Action': 'delete-video' },
+          });
+          if (!response.ok) throw new Error((await response.json()).error);
+          await loadVideos(result.videos.length === 1 ? Math.max(0, offset - 20) : offset);
+        } catch (error) {
+          summary.textContent = error.message || 'Could not delete the video.';
+          remove.disabled = false;
+        }
+      });
+      row.append(' ', remove);
       list.append(row);
     }
     previous.hidden = offset === 0;

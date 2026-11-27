@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
@@ -66,8 +66,84 @@ function creatorToken(req) {
 }
 
 function creatorCookie(token, maxAge) {
-  return 'vidlooma_creator=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge
+  return 'vidlooma_creator=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + maxAge
     + (cloud ? '; Secure' : '');
+}
+
+const googleClientId = process.env.GOOGLE_CLIENT_ID;
+const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET;
+const creatorEmail = process.env.VIDLOOMA_CREATOR_EMAIL?.trim().toLowerCase();
+const googleEnabled = Boolean(googleClientId && googleClientSecret && creatorEmail);
+const googleCallback = '/api/creator/google/callback';
+const googleStates = new Map();
+const googleStateSeconds = 300;
+const googleError = '/creator?signin=failed';
+
+function redirect(res, location) {
+  res.writeHead(303, { Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }).end();
+}
+
+function googleStateCookie(state, age) {
+  return 'vidlooma_google_state=' + state + '; Path=' + googleCallback
+    + '; HttpOnly; SameSite=Lax; Max-Age=' + age + (cloud ? '; Secure' : '');
+}
+
+function startGoogle(res) {
+  const now = Date.now();
+  for (const [state, flow] of googleStates) {
+    if (flow.expires <= now) googleStates.delete(state);
+  }
+  if (googleStates.size >= 256) return respond(res, 429, { error: 'Try signing in again shortly.' });
+  const state = randomBytes(32).toString('hex');
+  const verifier = randomBytes(32).toString('base64url');
+  const origin = cloud ? 'https://vidlooma.onrender.com' : 'http://127.0.0.1:' + server.address().port;
+  const redirectUri = origin + googleCallback;
+  googleStates.set(state, { verifier, redirectUri, expires: now + googleStateSeconds * 1000 });
+  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  url.search = new URLSearchParams({
+    client_id: googleClientId, redirect_uri: redirectUri, response_type: 'code',
+    scope: 'openid email', state, prompt: 'select_account',
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+  }).toString();
+  res.setHeader('Set-Cookie', googleStateCookie(state, googleStateSeconds));
+  redirect(res, url.href);
+}
+
+async function finishGoogle(req, res, params) {
+  const state = params.get('state');
+  const code = params.get('code');
+  const cookie = /(?:^|;\s*)vidlooma_google_state=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  const flow = googleStates.get(state);
+  if (!flow || cookie !== state) return redirect(res, googleError);
+  googleStates.delete(state);
+  res.setHeader('Set-Cookie', googleStateCookie('', 0));
+  if (flow.expires <= Date.now() || !code) return redirect(res, googleError);
+  try {
+    const token = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+      body: new URLSearchParams({
+        client_id: googleClientId, client_secret: googleClientSecret, code,
+        code_verifier: flow.verifier, redirect_uri: flow.redirectUri, grant_type: 'authorization_code',
+      }),
+    });
+    if (!token.ok) return redirect(res, googleError);
+    const { access_token: accessToken } = await token.json();
+    if (typeof accessToken !== 'string' || !accessToken) return redirect(res, googleError);
+    const profile = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      redirect: 'error', signal: AbortSignal.timeout(8000),
+      headers: { Authorization: 'Bearer ' + accessToken },
+    });
+    if (!profile.ok) return redirect(res, googleError);
+    const account = await profile.json();
+    if (account.email_verified !== true || account.email?.toLowerCase() !== creatorEmail) {
+      return redirect(res, '/creator?signin=denied');
+    }
+    res.setHeader('Set-Cookie', [googleStateCookie('', 0), startCreatorSession(req)]);
+    redirect(res, '/creator');
+  } catch {
+    redirect(res, googleError);
+  }
 }
 
 function loginCreator(req, res) {
@@ -83,6 +159,12 @@ function loginCreator(req, res) {
     failedLogins++;
     return respond(res, 401, { error: 'Incorrect creator password.' });
   }
+  res.setHeader('Set-Cookie', startCreatorSession(req));
+  respond(res, 200, { signedIn: true });
+}
+
+function startCreatorSession(req) {
+  const now = Date.now();
   for (const [token, expires] of creatorSessions) {
     if (expires <= now) creatorSessions.delete(token);
   }
@@ -90,8 +172,7 @@ function loginCreator(req, res) {
   if (creatorSessions.size >= 32) creatorSessions.delete(creatorSessions.keys().next().value);
   const token = randomBytes(32).toString('hex');
   creatorSessions.set(token, now + creatorSessionSeconds * 1000);
-  res.setHeader('Set-Cookie', creatorCookie(token, creatorSessionSeconds));
-  respond(res, 200, { signedIn: true });
+  return creatorCookie(token, creatorSessionSeconds);
 }
 
 let converting = false;
@@ -227,11 +308,13 @@ async function serveMedia(req, res, id) {
 }
 
 const idPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const deletingVideos = new Set();
+const adminVideoRoute = new RegExp('^/api/admin/videos/(' + idPattern + ')$');
 const mediaRoute = new RegExp('^/media/(' + idPattern + ')$');
 const watchRoute = new RegExp('^/v/(' + idPattern + ')$');
 const server = createServer(async (req, res) => {
   try {
-    const path = new URL(req.url, 'http://localhost').pathname;
+    const { pathname: path, searchParams } = new URL(req.url, 'http://localhost');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
@@ -244,7 +327,35 @@ const server = createServer(async (req, res) => {
       if (!Number.isSafeInteger(offset) || offset < 0) return respond(res, 400, { error: 'Invalid page.' });
       return respond(res, 200, await listVideos(offset));
     }
-    if (req.method === 'POST' && path === '/api/creator/login') return loginCreator(req, res);
+    const adminVideo = adminVideoRoute.exec(path);
+    if (req.method === 'DELETE' && adminVideo) {
+      if (!signedIn) return respond(res, 401, { error: 'Sign in as administrator.' });
+      if (req.headers['x-vidlooma-action'] !== 'delete-video') {
+        return respond(res, 403, { error: 'Invalid request.' });
+      }
+      const id = adminVideo[1];
+      if (deletingVideos.has(id)) return respond(res, 409, { error: 'Deletion is already in progress.' });
+      deletingVideos.add(id);
+      try {
+        const video = await videoInfo(id);
+        if (!video) return respond(res, 404, { error: 'Video unavailable.' });
+        if (storage) {
+          await storage.remove(id);
+        } else {
+          await rm(new URL(id + '.mp4', folder));
+          await rm(new URL(id + '.json', folder), { force: true }).catch(error => {
+            console.error('Unable to remove deleted video metadata:', error.code);
+          });
+        }
+        reserved -= video.size;
+        return respond(res, 200, { deleted: true });
+      } finally {
+        deletingVideos.delete(id);
+      }
+    }
+    if (googleEnabled && req.method === 'GET' && path === '/api/creator/google') return startGoogle(res);
+    if (googleEnabled && req.method === 'GET' && path === googleCallback) return await finishGoogle(req, res, searchParams);
+    if (!googleEnabled && req.method === 'POST' && path === '/api/creator/login') return loginCreator(req, res);
     if (req.method === 'POST' && path === '/api/creator/logout') {
       if (req.headers['x-vidlooma-action'] !== 'logout') return respond(res, 403, { error: 'Invalid request.' });
       creatorSessions.delete(token);
@@ -252,7 +363,7 @@ const server = createServer(async (req, res) => {
       return respond(res, 200, { signedIn: false });
     }
     if (req.method === 'POST' && path === '/api/videos') {
-      if (uploadKey && !signedIn) return respond(res, 401, { error: 'Sign in to upload a video.' });
+      if ((uploadKey || googleEnabled) && !signedIn) return respond(res, 401, { error: 'Sign in to upload a video.' });
       return await upload(req, res);
     }
     const media = mediaRoute.exec(path);
@@ -280,9 +391,10 @@ const server = createServer(async (req, res) => {
         }
       }
       if (watch) res.setHeader('Set-Cookie', playbackCookie(watch[1]));
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end(uploadKey && !watch
-        ? page.toString().replace(signedIn ? 'id="creator-logout" hidden' : 'id="creator-login" hidden',
-          signedIn ? 'id="creator-logout"' : 'id="creator-login"').replace('id="admin-videos" hidden', signedIn ? 'id="admin-videos"' : 'id="admin-videos" hidden').replace('id="form"', signedIn ? 'id="form"' : 'id="form" hidden')
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && !watch
+        ? page.toString().replace(
+          signedIn ? 'id="creator-logout" hidden' : googleEnabled ? 'id="creator-google" hidden' : 'id="creator-login" hidden',
+          signedIn ? 'id="creator-logout"' : googleEnabled ? 'id="creator-google"' : 'id="creator-login"').replace('id="admin-videos" hidden', signedIn ? 'id="admin-videos"' : 'id="admin-videos" hidden').replace('id="form"', signedIn ? 'id="form"' : 'id="form" hidden')
         : page);
       return;
     }
