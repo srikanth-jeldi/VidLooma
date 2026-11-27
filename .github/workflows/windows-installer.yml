@@ -35,7 +35,7 @@ jobs:
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (!$vs) { throw 'Visual Studio C++ tools are missing.' }
           $redistRoot = Join-Path $vs 'VC\Redist\MSVC'
-          $redist = Get-ChildItem $redistRoot -Directory | Sort-Object { [version]$_.Name } -Descending |
+          $redist = Get-ChildItem $redistRoot -Directory | Where-Object Name -Match '^\d+\.\d+(\.\d+){0,2}$' | Sort-Object { [version]$_.Name } -Descending |
             ForEach-Object { Get-ChildItem (Join-Path $_.FullName 'x64\Microsoft.VC*.CRT') -Directory -ErrorAction SilentlyContinue } |
             Select-Object -First 1
           if (!$redist) { throw 'Visual C++ runtime files are missing.' }
