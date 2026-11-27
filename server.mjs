@@ -258,13 +258,17 @@ async function videoInfo(id) {
   }
 }
 
-async function listVideos(offset) {
+async function videoEntries() {
   const entries = storage ? await storage.list() : (await readdir(folder))
     .filter(file => /^[0-9a-f-]{36}\.mp4$/.test(file)).map(file => ({ id: file.slice(0, -4) }));
-  const indexed = storage ? entries : (await Promise.all(entries.map(async ({ id }) => {
+  return storage ? entries : (await Promise.all(entries.map(async ({ id }) => {
     const info = await videoInfo(id);
     return info && { id, ...info };
   }))).filter(Boolean);
+}
+
+async function listVideos(offset) {
+  const indexed = await videoEntries();
   indexed.sort((a, b) => b.uploadedAt - a.uploadedAt || a.id.localeCompare(b.id));
   const videos = (await Promise.all(indexed.slice(offset, offset + 20).map(async entry => {
     const details = storage ? await videoInfo(entry.id) : entry;
@@ -309,6 +313,46 @@ async function serveMedia(req, res, id) {
 
 const idPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const deletingVideos = new Set();
+
+async function deleteVideo(id, cutoff = Infinity) {
+  if (deletingVideos.has(id)) return 'busy';
+  deletingVideos.add(id);
+  try {
+    const video = await videoInfo(id);
+    if (!video) return 'missing';
+    if (video.uploadedAt > cutoff) return 'retained';
+    if (storage) {
+      await storage.remove(id);
+    } else {
+      await rm(new URL(id + '.mp4', folder));
+      await rm(new URL(id + '.json', folder), { force: true }).catch(error => {
+        console.error('Unable to remove deleted video metadata:', error.code);
+      });
+    }
+    reserved -= video.size;
+    return 'deleted';
+  } finally {
+    deletingVideos.delete(id);
+  }
+}
+
+async function cleanExpiredVideos() {
+  try {
+    const cutoff = Date.now() - retentionMs;
+    for (const video of await videoEntries()) {
+      if (video.uploadedAt > cutoff) continue;
+      try {
+        await deleteVideo(video.id, cutoff);
+      } catch {
+        console.error('Could not remove expired video:', video.id);
+      }
+    }
+  } catch {
+    console.error('Could not list expired videos.');
+  } finally {
+    setTimeout(cleanExpiredVideos, 60 * 60 * 1000).unref();
+  }
+}
 const adminVideoRoute = new RegExp('^/api/admin/videos/(' + idPattern + ')$');
 const mediaRoute = new RegExp('^/media/(' + idPattern + ')$');
 const watchRoute = new RegExp('^/v/(' + idPattern + ')$');
@@ -334,24 +378,10 @@ const server = createServer(async (req, res) => {
         return respond(res, 403, { error: 'Invalid request.' });
       }
       const id = adminVideo[1];
-      if (deletingVideos.has(id)) return respond(res, 409, { error: 'Deletion is already in progress.' });
-      deletingVideos.add(id);
-      try {
-        const video = await videoInfo(id);
-        if (!video) return respond(res, 404, { error: 'Video unavailable.' });
-        if (storage) {
-          await storage.remove(id);
-        } else {
-          await rm(new URL(id + '.mp4', folder));
-          await rm(new URL(id + '.json', folder), { force: true }).catch(error => {
-            console.error('Unable to remove deleted video metadata:', error.code);
-          });
-        }
-        reserved -= video.size;
-        return respond(res, 200, { deleted: true });
-      } finally {
-        deletingVideos.delete(id);
-      }
+      const result = await deleteVideo(id);
+      if (result === 'busy') return respond(res, 409, { error: 'Deletion is already in progress.' });
+      if (result === 'missing') return respond(res, 404, { error: 'Video unavailable.' });
+      return respond(res, 200, { deleted: true });
     }
     if (googleEnabled && req.method === 'GET' && path === '/api/creator/google') return startGoogle(res);
     if (googleEnabled && req.method === 'GET' && path === googleCallback) return await finishGoogle(req, res, searchParams);
@@ -405,4 +435,5 @@ const server = createServer(async (req, res) => {
   }
 });
 const port = Number(process.env.PORT || process.env.VIDLOOMA_PORT || 4173);
+if (process.env.VIDLOOMA_AUTO_CLEANUP === '1') void cleanExpiredVideos();
 server.listen(port, cloud ? (process.env.VIDLOOMA_BIND_HOST || '0.0.0.0') : '127.0.0.1', () => console.log('VidLooma ready at http://127.0.0.1:' + server.address().port));
