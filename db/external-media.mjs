@@ -39,13 +39,16 @@ const fields = `m.id, m.title, m.source_locator AS sourceUrl, m.created_at_ms AS
 
 export function createExternalMedia(db) {
   return {
-    async listExternalMedia(creatorId) {
+    async listExternalMedia(creatorId, { folderId, offset = 0 } = {}) {
+      const folderFilter = folderId === null ? ' AND m.folder_id IS NULL'
+        : folderId === undefined ? '' : ' AND m.folder_id = ?';
+      const params = typeof folderId === 'string' ? [creatorId, folderId, offset] : [creatorId, offset];
       return await db.query(`
-        SELECT ${fields}
+        SELECT ${fields}, m.folder_id AS folderId
         FROM media_items AS m JOIN channels AS c ON c.id = m.channel_id
-        WHERE c.creator_id = ? AND m.source_kind = 'external' AND m.status = 'ready'
-        ORDER BY m.created_at_ms DESC, m.id DESC LIMIT 100
-      `, [creatorId]);
+        WHERE c.creator_id = ? AND m.source_kind = 'external' AND m.status = 'ready'${folderFilter}
+        ORDER BY m.created_at_ms DESC, m.id DESC LIMIT 51 OFFSET ?
+      `, params);
     },
 
     async addExternalMedia(creatorId, { title: inputTitle, sourceUrl: inputSource, playbackPermission }) {

@@ -475,7 +475,7 @@ const server = createServer(async (req, res) => {
     }
     if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
       res.setHeader('Referrer-Policy', 'no-referrer');
-      return await creatorSite(req, res, path);
+      return await creatorSite(req, res, path, searchParams);
     }
     const token = creatorToken(req);
     const signedIn = (creatorSessions.get(token) || 0) > Date.now();

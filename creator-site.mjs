@@ -1,11 +1,14 @@
 import { timingSafeEqual } from 'node:crypto';
 import { createCreatorAuth, CreatorAuthError, creatorSessionSeconds } from './db/creator-auth.mjs';
 import { createExternalMedia } from './db/external-media.mjs';
+import { createCreatorFolders } from './db/creator-folders.mjs';
 
 const sessionCookie = 'vidlooma_studio';
 const idPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const sharedWatchRoute = new RegExp('^/s/(' + idPattern + ')$');
 const mediaApi = new RegExp('^/api/studio/videos/(' + idPattern + ')$');
+const folderApi = new RegExp('^/api/studio/folders/(' + idPattern + ')$');
+const publicId = new RegExp('^' + idPattern + '$');
 const shareApi = new RegExp('^/api/share/(' + idPattern + ')$');
 
 function json(res, status, data) {
@@ -35,6 +38,7 @@ async function readForm(req) {
 export function createCreatorSite(db, { secure, inviteCode }) {
   const accounts = createCreatorAuth(db);
   const media = createExternalMedia(db);
+  const folders = createCreatorFolders(db);
   let authWindowEnds = 0;
   let authAttempts = 0;
   let authInProgress = 0;
@@ -84,7 +88,7 @@ export function createCreatorSite(db, { secure, inviteCode }) {
     }
   }
 
-  return async function handleCreatorSite(req, res, path) {
+  return async function handleCreatorSite(req, res, path, searchParams) {
     try {
       if (req.method === 'GET') {
         const shared = shareApi.exec(path);
@@ -112,8 +116,28 @@ export function createCreatorSite(db, { secure, inviteCode }) {
         return json(res, 200, { session, registrationOpen: Boolean(inviteCode) });
       }
       if (!session) return json(res, 401, { error: 'Sign in to manage your videos.' });
+      const creatorId = session.creator.id;
+      if (path === '/api/studio/folders' && req.method === 'GET') {
+        return json(res, 200, { folders: await folders.listFolders(creatorId) });
+      }
+      if (path === '/api/studio/folders' && req.method === 'POST') {
+        return json(res, 201, await folders.addFolder(creatorId, await readForm(req)));
+      }
+      const folder = folderApi.exec(path);
+      if (folder && req.method === 'DELETE') {
+        await folders.removeFolder(creatorId, folder[1]);
+        return json(res, 200, { deleted: true });
+      }
       if (path === '/api/studio/videos' && req.method === 'GET') {
-        return json(res, 200, { videos: await media.listExternalMedia(session.creator.id) });
+        const offset = Number(searchParams.get('offset') || '0');
+        const selection = searchParams.get('folder');
+        if (!Number.isSafeInteger(offset) || offset < 0 ||
+            (selection && selection !== 'root' && !publicId.test(selection))) {
+          return json(res, 400, { error: 'Invalid list selection.' });
+        }
+        const folderId = selection === 'root' ? null : selection || undefined;
+        const rows = await media.listExternalMedia(creatorId, { folderId, offset });
+        return json(res, 200, { videos: rows.slice(0, 50), hasMore: rows.length > 50 });
       }
       if (path === '/api/studio/videos' && req.method === 'POST') {
         const input = await readForm(req);
@@ -124,6 +148,10 @@ export function createCreatorSite(db, { secure, inviteCode }) {
         return json(res, 201, video);
       }
       const item = mediaApi.exec(path);
+      if (item && req.method === 'PATCH') {
+        const { folderId } = await readForm(req);
+        return json(res, 200, await folders.moveVideo(creatorId, item[1], folderId));
+      }
       if (item && req.method === 'DELETE') {
         const deleted = await media.deleteExternalMedia(session.creator.id, item[1]);
         return deleted ? json(res, 200, { deleted: true }) : json(res, 404, { error: 'Video unavailable.' });

@@ -118,7 +118,17 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <button type="submit">Create share link</button>
 </form>
 <h2>Your video links</h2>
+<form class="panel" id="studio-new-folder">
+<h2>Create a folder</h2>
+<label>Folder name <input name="name" required maxlength="120"></label>
+<label>Parent folder <select id="studio-folder-parent" name="parentId"></select></label>
+<button type="submit">Create folder</button>
+</form>
+<label>Show video links in <select id="studio-folder-filter"></select></label>
+<button type="button" id="studio-folder-delete" hidden>Delete selected folder</button>
 <ul id="studio-videos"></ul>
+<button type="button" id="studio-videos-prev" hidden>Previous</button>
+<button type="button" id="studio-videos-next" hidden>Next</button>
 </div>
 <p><a href="/creator">Open legacy upload dashboard</a></p>
 </section>
@@ -647,8 +657,79 @@ if (onStudio) {
     return result;
   }
 
+  let folderList = [];
+  let offset = 0;
+  let listRevision = 0;
+  const filter = find('studio-folder-filter');
+  const deleteFolder = find('studio-folder-delete');
+  const previous = find('studio-videos-prev');
+  const next = find('studio-videos-next');
+
+  function addFolderOption(select, value, text) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    select.append(option);
+  }
+
+  function fillFolders(select, filterOptions = false) {
+    const byId = new Map(folderList.map(folder => [folder.id, folder]));
+    select.replaceChildren();
+    if (filterOptions) addFolderOption(select, '', 'All video links');
+    addFolderOption(select, filterOptions ? 'root' : '', 'No folder');
+    for (const folder of folderList) {
+      const reversePath = [folder.name];
+      let parent = byId.get(folder.parentId);
+      while (parent && reversePath.length <= folderList.length) {
+        reversePath.push(parent.name);
+        parent = byId.get(parent.parentId);
+      }
+      addFolderOption(select, folder.id, reversePath.reverse().join(' / '));
+    }
+  }
+
+  async function refreshFolders(selection = filter.value) {
+    const { folders } = await studioRequest('/folders');
+    folderList = folders;
+    fillFolders(filter, true);
+    fillFolders(find('studio-folder-parent'));
+    filter.value = [...filter.options].some(option => option.value === selection) ? selection : '';
+    deleteFolder.hidden = !filter.value || filter.value === 'root';
+  }
+
+  function moveSelector(video) {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Move ' + video.title + ' to folder');
+    fillFolders(select);
+    select.value = video.folderId || '';
+    select.addEventListener('change', async () => {
+      select.disabled = true;
+      try {
+        await studioRequest('/videos/' + encodeURIComponent(video.id), 'PATCH', { folderId: select.value || null });
+        await refreshLibrary();
+        status.textContent = 'Video link moved.';
+      } catch (error) {
+        select.value = video.folderId || '';
+        status.textContent = error.message;
+      } finally {
+        select.disabled = false;
+      }
+    });
+    return select;
+  }
+
   async function refreshLibrary() {
-    const { videos } = await studioRequest('/videos');
+    const revision = ++listRevision;
+    const params = new URLSearchParams({ offset });
+    if (filter.value) params.set('folder', filter.value);
+    const { videos, hasMore } = await studioRequest('/videos?' + params);
+    if (revision !== listRevision) return;
+    if (!videos.length && offset > 0) {
+      offset = Math.max(0, offset - 50);
+      return refreshLibrary();
+    }
+    previous.hidden = offset === 0;
+    next.hidden = !hasMore;
     const list = find('studio-videos');
     list.replaceChildren();
     if (!videos.length) {
@@ -681,7 +762,7 @@ if (onStudio) {
           remove.disabled = false;
         }
       });
-      row.append(watch, ' ', share, ' ', remove);
+      row.append(watch, ' ', moveSelector(video), ' ', share, ' ', remove);
       list.append(row);
     }
   }
@@ -693,6 +774,8 @@ if (onStudio) {
     find('studio-library').hidden = !session;
     if (session) {
       find('studio-channel').textContent = session.channel?.displayName || session.creator.displayName;
+      offset = 0;
+      await refreshFolders('');
       await refreshLibrary();
     }
   }
@@ -707,6 +790,7 @@ if (onStudio) {
       try {
         const data = Object.fromEntries(new FormData(form));
         if (route === '/videos') data.playbackPermission = form.elements.playbackPermission.checked;
+        if (route === '/folders') data.parentId = data.parentId || null;
         const result = await studioRequest(route, 'POST', data);
         form.reset();
         await success(result);
@@ -721,13 +805,51 @@ if (onStudio) {
   bindStudioForm('studio-login', '/login', refreshStudio);
   bindStudioForm('studio-register', '/register', refreshStudio);
   bindStudioForm('studio-add', '/videos', async () => {
+    offset = 0;
+    filter.value = 'root';
+    deleteFolder.hidden = true;
     await refreshLibrary();
     status.textContent = 'Video link created.';
+  });
+  bindStudioForm('studio-new-folder', '/folders', async folder => {
+    offset = 0;
+    await refreshFolders(folder.id);
+    await refreshLibrary();
+    status.textContent = 'Folder created.';
+  });
+  filter.addEventListener('change', () => {
+    offset = 0;
+    deleteFolder.hidden = !filter.value || filter.value === 'root';
+    refreshLibrary().catch(error => { status.textContent = error.message; });
+  });
+  previous.addEventListener('click', () => {
+    offset = Math.max(0, offset - 50);
+    refreshLibrary().catch(error => { status.textContent = error.message; });
+  });
+  next.addEventListener('click', () => {
+    offset += 50;
+    refreshLibrary().catch(error => { status.textContent = error.message; });
+  });
+  deleteFolder.addEventListener('click', async () => {
+    if (!window.confirm('Delete this empty folder?')) return;
+    deleteFolder.disabled = true;
+    try {
+      await studioRequest('/folders/' + encodeURIComponent(filter.value), 'DELETE');
+      offset = 0;
+      await refreshFolders('');
+      await refreshLibrary();
+      status.textContent = 'Folder deleted.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      deleteFolder.disabled = false;
+    }
   });
   find('studio-logout').addEventListener('click', async () => {
     try {
       await studioRequest('/logout', 'POST');
       status.textContent = 'Signed out.';
+      listRevision++;
       find('studio-videos').replaceChildren();
       await refreshStudio();
     } catch (error) {
