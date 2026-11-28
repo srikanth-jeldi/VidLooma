@@ -33,7 +33,7 @@ A release item is complete when it works in the normal app flow and passes the l
 
 ## 4. AI enhancement and native releases
 
-- [ ] Add an AI export option in the VidLooma player. The Windows CLI exported a 12-frame 64×48 sample at 256×192 with audio using Real-ESRGAN on an Intel UHD 620. Verify visual quality, audio sync, cancellation, and compatibility on representative videos and target hardware.
+- [ ] Verify the Windows player AI export on an installed build. The Enhance menu and helper are included in the Windows AI branch. Real-ESRGAN exported a 12-frame 64×48 sample at 256×192 with audio through the helper on an Intel UHD 620. Test quality, audio sync, and compatibility on representative videos and target hardware.
 - [ ] Verify cutter, joiner, and video enhancement exports on devices. Exercise crash recovery and verify supported resolution and codec combinations.
 - [ ] Test the Windows installer on a clean machine. Verify install, local playback, filters, AI export when configured, and uninstall. The unsigned Windows installer already builds in CI.
 - [ ] Finish the Android device UI review and signed AAB. Build and verify signed macOS and iOS outputs with Xcode.
