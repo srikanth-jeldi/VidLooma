@@ -137,6 +137,8 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
 <p class="watch-meta" id="view-count" hidden></p>
 <button type="button" id="open-video" disabled>Play video</button>
+<button type="button" id="share-video" hidden>Share link</button>
+<p id="share-status" class="watch-meta" role="status"></p>
 <p class="ad-preview" id="watch-ad" hidden>Advertisement placement · Demo</p>
 </div>
 <div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
@@ -331,6 +333,8 @@ if (path.startsWith('/v/')) {
   });
   addPlayerTools(video, find('playback-status'));
   const openVideo = find('open-video');
+  const shareVideo = find('share-video');
+  shareVideo.addEventListener('click', () => shareWatchLink(path, find('share-status')));
   const id = path.slice(3);
   const viewCount = find('view-count');
   function showViews(views) {
@@ -354,6 +358,7 @@ if (path.startsWith('/v/')) {
     find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
       + new Date(details.uploadedAt).toLocaleDateString();
     showViews(details.views);
+    shareVideo.hidden = false;
     openVideo.disabled = false;
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
   openVideo.addEventListener('click', async () => {
@@ -446,6 +451,29 @@ find('form').addEventListener('submit', async event => {
     find('submit').disabled = false;
   }
 });
+async function shareWatchLink(path, status) {
+  const url = new URL(path, location.origin).href;
+  try {
+    if (navigator.share) {
+      try {
+        await navigator.share({ url });
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    await navigator.clipboard.writeText(url);
+    status.textContent = 'Link copied.';
+  } catch {
+    const field = document.createElement('input');
+    field.value = url;
+    field.readOnly = true;
+    field.setAttribute('aria-label', 'Watch link');
+    status.replaceChildren('Copy this watch link: ', field);
+    field.select();
+  }
+}
+
 find('copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(find('link').value);
@@ -483,7 +511,13 @@ async function loadVideos(offset) {
         link.className = 'action';
         link.href = '/v/' + video.id;
         link.textContent = 'Watch';
-        row.append(' ', link);
+        const share = document.createElement('button');
+        share.type = 'button';
+        share.textContent = 'Share link';
+        const feedback = document.createElement('span');
+        feedback.setAttribute('role', 'status');
+        share.addEventListener('click', () => shareWatchLink(link.pathname, feedback));
+        row.append(' ', link, ' ', share, ' ', feedback);
       }
       const remove = document.createElement('button');
       remove.type = 'button';
