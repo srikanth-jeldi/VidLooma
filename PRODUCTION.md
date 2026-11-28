@@ -18,7 +18,7 @@ A release item is complete when it works in the normal app flow and passes the l
 
 ## 2. Viewer experience and video delivery
 
-- [ ] Complete native link opening on Android and iOS, plus browser fallback. Verify app launch, local file playback, player controls, subtitles, and fullscreen on target devices.
+- [ ] Verify native link entry and playback on Android and iOS. The Android emulator cold-opened an /s/ route into the browser-handoff screen. Direct in-app playback, verified HTTPS App Links and iOS device verification remain pending. Test local file playback, player controls, subtitles, and fullscreen on target devices.
 - [ ] Test creator-hosted 240p, 360p, and 720p switching on phones. Creator-provided renditions are supported. Generate and deliver a quality ladder for managed uploads. Verify 4K and 8K on the supported codecs and devices. Define conversion, bitrate, and storage budgets before enabling the quality ladder.
 - [ ] Confirm which hosted videos allow authorized offline access and ship it for those videos. Cover viewer catalog and micro dramas in the feature-parity check. Creator content rights and permissions must cover playback and downloads.
 - [ ] Test end-to-end playback under load, including concurrent viewers, expired links, unavailable sources, abusive request rates, and free-tier exhaustion.
@@ -35,7 +35,7 @@ A release item is complete when it works in the normal app flow and passes the l
 
 - [ ] Verify the Windows player AI export on an installed build. The Enhance menu and helper are included in the Windows AI branch. Real-ESRGAN exported a 12-frame 64×48 sample at 256×192 with audio through the helper on an Intel UHD 620. Test quality, audio sync, and compatibility on representative videos and target hardware.
 - [ ] Verify cutter, joiner, and video enhancement exports on devices. Exercise crash recovery and verify supported resolution and codec combinations.
-- [ ] Test the Windows installer on a clean machine. Verify install, local playback, filters, AI export when configured, and uninstall. The unsigned Windows installer already builds in CI.
+- [ ] Complete Windows playback, filters, full AI menu export, and uninstall checks. The unsigned installer passed clean Windows CI install, player launch, and installed AI helper checksum verification.
 - [ ] Finish the Android device UI review and signed AAB. Build and verify signed macOS and iOS outputs with Xcode.
 - [ ] Finish Google and Facebook sign-in after the core launch flows. Test account linking, consent, callback validation, and recovery.
 
