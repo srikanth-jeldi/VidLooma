@@ -9,6 +9,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'ai_export.dart';
+import 'watch_link.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,11 +17,64 @@ void main() {
   runApp(const VidLooma());
 }
 
-class VidLooma extends StatelessWidget {
+class VidLooma extends StatefulWidget {
   const VidLooma({super.key});
 
   @override
+  State<VidLooma> createState() => _VidLoomaState();
+}
+
+class _VidLoomaState extends State<VidLooma> with WidgetsBindingObserver {
+  final _navigator = GlobalKey<NavigatorState>();
+
+  bool get _mobile => Platform.isAndroid || Platform.isIOS;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_mobile) WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    if (_mobile) WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation info) async {
+    if (info.uri.scheme != 'vidlooma') return false;
+    _showIncomingLink(info.uri.toString());
+    return true;
+  }
+
+  void _showIncomingLink(String raw) {
+    final link = parseWatchLink(raw, appLink: true);
+    if (link == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _navigator.currentState?.push<void>(
+        MaterialPageRoute(builder: (_) => WatchLinkScreen(link: link)),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  List<Route<dynamic>> _initialRoutes(String raw) {
+    final link = parseWatchLink(raw, appLink: true);
+    return [
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: '/'),
+        builder: (_) => const PlayerScreen(),
+      ),
+      if (link != null)
+        MaterialPageRoute<void>(builder: (_) => WatchLinkScreen(link: link)),
+    ];
+  }
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey: _navigator,
+    onGenerateInitialRoutes: _mobile ? _initialRoutes : null,
     title: 'VidLooma',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
@@ -29,7 +83,7 @@ class VidLooma extends StatelessWidget {
       scaffoldBackgroundColor: const Color(0xff0b1020),
       useMaterial3: true,
     ),
-    home: const PlayerScreen(),
+    routes: {'/': (_) => const PlayerScreen()},
   );
 }
 
@@ -47,6 +101,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late final StreamSubscription<String> _errors;
   List<PlatformFile> _files = [];
   bool _picking = false;
+  final _watchLink = TextEditingController();
+
+  Future<void> _openWatchLink() async {
+    final link = parseWatchLink(_watchLink.text);
+    if (link == null) {
+      _showError('Enter a valid VidLooma watch link.');
+      return;
+    }
+    try {
+      await openWatchLinkInBrowser(link);
+    } on PlatformException catch (error) {
+      _showError(error.message ?? 'Could not open the watch link.');
+    }
+  }
+
   bool _exporting = false;
   List<PlatformFile> _joinDraft = [];
   StreamSubscription<Duration>? _trimPreview;
@@ -525,6 +594,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    _watchLink.dispose();
     unawaited(_errors.cancel());
     unawaited(_trimPreview?.cancel());
     unawaited(_player.dispose());
@@ -885,6 +955,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           icon: const Icon(Icons.folder_open),
                           label: const Text('Choose files'),
                         ),
+                        if (Platform.isAndroid || Platform.isIOS)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 480),
+                              child: TextField(
+                                controller: _watchLink,
+                                keyboardType: TextInputType.url,
+                                textInputAction: TextInputAction.go,
+                                onSubmitted: (_) => _openWatchLink(),
+                                decoration: InputDecoration(
+                                  labelText: 'Paste a VidLooma link',
+                                  prefixIcon: const Icon(Icons.link),
+                                  border: const OutlineInputBorder(),
+                                  suffixIcon: IconButton(
+                                    tooltip: 'Open shared video in browser',
+                                    onPressed: _openWatchLink,
+                                    icon: const Icon(Icons.arrow_forward),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                     ),
                   )

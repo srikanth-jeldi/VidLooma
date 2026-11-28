@@ -44,6 +44,23 @@ jobs:
           if (!(Test-Path $compiler)) { $compiler = Join-Path $env:ProgramFiles 'Inno Setup 7\ISCC.exe' }
           if (!(Test-Path $compiler)) { throw 'Inno Setup compiler was not found.' }
           & $compiler 'windows\installer.iss'
+      - name: Smoke-test the installed player
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP 'VidLooma-install-smoke'
+          $setup = Resolve-Path 'build\windows\installer\VidLooma-Setup-x64.exe'
+          $install = Start-Process -FilePath $setup -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS', ('/DIR="' + $installDir + '"')) -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode -ne 0) { throw ('Installer exited ' + $install.ExitCode) }
+          $script = Join-Path $installDir 'data\flutter_assets\tools\enhance-video.mjs'
+          if (!(Test-Path -LiteralPath $script)) { throw 'AI export helper was not installed.' }
+          if ((Get-FileHash -LiteralPath $script).Hash -ne (Get-FileHash -LiteralPath 'tools\enhance-video.mjs').Hash) {
+            throw 'Installed AI export helper does not match the project source.'
+          }
+          $player = Start-Process -FilePath (Join-Path $installDir 'vidlooma.exe') -WorkingDirectory $installDir -WindowStyle Hidden -PassThru
+          try {
+            if ($player.WaitForExit(3500)) { throw ('Installed player exited ' + $player.ExitCode) }
+          } finally {
+            if (!$player.HasExited) { $player.Kill(); $player.WaitForExit() }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: VidLooma-Setup-x64
