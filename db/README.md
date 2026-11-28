@@ -13,3 +13,11 @@ Use a Cloudflare D1 Free database and bind it to the backend. Configure Wrangler
 - Add an eligible playback row after server-side validation of the player session, elapsed watch time, and eligibility. Store a keyed pseudonymous viewer fingerprint. The unique keys deduplicate sessions and one qualifying view per viewer, media item, and UTC day. A row alone does not establish ad eligibility or earnings.
 
 The migration runs on an empty D1 database. Existing R2 assets and creator credentials require an explicit backfill when the backend is integrated.
+
+## Creator access through Render
+
+Apply both migrations before enabling creator accounts. With all D1 variables present, the homepage opens the persistent `/studio` dashboard. The legacy `/creator` dashboard uses its existing sign-in and storage. Set `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, and `D1_API_TOKEN` in the server environment. Use a Cloudflare API token with D1 Write permission scoped to the applicable account. The token stays on the backend. Set `VIDLOOMA_CREATOR_INVITE` in the server environment to open registration to invited creators. Creator accounts can add links to compatible direct HTTPS videos. Managed R2 storage stays at zero in this flow. Cloudflare's D1 REST API is subject to the global Cloudflare API rate limit, so measure production traffic and switch to a Workers binding if the application outgrows that limit.
+
+The auth module stores scrypt password verifiers and SHA-256 digests of random session tokens. It returns raw session tokens to the HTTP layer to issue as protected cookies. The `/studio` HTTP layer throttles login and registration, requires its action header for mutations, and rejects cross-origin browser mutations.
+
+External media URLs go directly to the viewer's player. The backend stores the URL and a creator's permission confirmation. The media host must support playback from the VidLooma app.

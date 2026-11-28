@@ -2,6 +2,9 @@
 !package.json
 !package-lock.json
 !server.mjs
+!creator-site.mjs
+!db/
+!db/*.mjs
 !cloud-storage.mjs
 !index.html
 !vidlooma-white.png

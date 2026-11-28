@@ -73,6 +73,9 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 @media(max-width:440px){header img{width:126px}.creator-entry{font-size:13px}}
 #demo-ad{width:min(90vw,420px);color:#eff5ff;background:#162238;border:1px solid #516184;border-radius:16px;padding:22px}
 #demo-ad::backdrop{background:#020714b9}
+#studio label { display: block; margin-bottom: 12px; }
+#studio input:not([type=checkbox]) { display: block; width: 100%; }
+#studio-videos li { margin-bottom: 10px; }
 </style>
 <header><a href="/"><img src="/vidlooma-white.png" alt="VidLooma" width="240" height="80"></a><a class="creator-entry" href="/creator">Creator sign-in</a></header>
 <main>
@@ -85,6 +88,39 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <p id="link-status" class="watch-meta" role="status"></p>
 </form>
 <p class="ad-preview" id="home-ad" hidden>Advertisement placement · Demo</p>
+</section>
+<section id="studio" hidden>
+<h1>Creator Studio</h1>
+<p id="studio-status" role="status"></p>
+<form class="panel" id="studio-login" hidden>
+<h2>Sign in</h2>
+<label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+<label>Password <input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+<button type="submit">Sign in</button>
+</form>
+<form class="panel" id="studio-register" hidden>
+<h2>Create a creator account</h2>
+<label>Display name <input name="displayName" required maxlength="120" autocomplete="nickname"></label>
+<label>Channel name <input name="channelName" required maxlength="120"></label>
+<label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+<label>Password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+<label>Creator invite code <input name="inviteCode" type="password" required maxlength="128" autocomplete="off"></label>
+<button type="submit">Create account</button>
+</form>
+<div id="studio-library" hidden>
+<p id="studio-channel"></p>
+<button type="button" id="studio-logout">Sign out</button>
+<form class="panel" id="studio-add">
+<h2>Share a hosted video</h2>
+<label>Video title <input name="title" required maxlength="240"></label>
+<label>Direct HTTPS video URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
+<label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share and play this video on VidLooma.</label>
+<button type="submit">Create share link</button>
+</form>
+<h2>Your video links</h2>
+<ul id="studio-videos"></ul>
+</div>
+<p><a href="/creator">Open legacy upload dashboard</a></p>
 </section>
 <section id="upload">
 <h1>Creator Studio</h1>
@@ -180,10 +216,14 @@ async function previewAd() {
 }
 const onHome = path === '/';
 const onCreator = path === '/creator';
+const onStudio = path === '/studio';
+const onExternalWatch = path.startsWith('/s/');
+const onWatch = onExternalWatch || path.startsWith('/v/');
+find('studio').hidden = !onStudio;
 find('home').hidden = !onHome;
 find('upload').hidden = !onCreator;
 if (!onCreator) find('admin-videos').hidden = true;
-if (onCreator) find('local-player').hidden = true;
+if (onCreator || onStudio) find('local-player').hidden = true;
 if (adPreview) {
   find('home-ad').hidden = false;
   find('watch-ad').hidden = false;
@@ -193,7 +233,7 @@ find('paste-link').addEventListener('submit', event => {
   const status = find('link-status');
   try {
     const link = new URL(find('watch-url').value.trim());
-    if (link.origin !== location.origin || !/^\/v\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(link.pathname)) throw new Error();
+    if (link.origin !== location.origin || !/^\/[vs]\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(link.pathname)) throw new Error();
     location.assign(link.pathname + (adPreview ? '?preview-ads=1' : ''));
   } catch {
     status.textContent = 'Enter a valid VidLooma watch link.';
@@ -330,7 +370,7 @@ function addPlayerTools(video, status) {
   video.controls = false;
 }
 
-if (path.startsWith('/v/')) {
+if (onWatch) {
   find('upload').hidden = true;
   find('player').hidden = false;
   find('local-player').hidden = true;
@@ -350,6 +390,7 @@ if (path.startsWith('/v/')) {
     viewCount.hidden = false;
   }
   video.addEventListener('playing', async () => {
+    if (onExternalWatch) return;
     try {
       const response = await fetch('/media/' + id + '/views', {
         method: 'POST', headers: { 'X-VidLooma-Action': 'playback-start' },
@@ -361,7 +402,8 @@ if (path.startsWith('/v/')) {
   }, { once: true });
   const unlockForm = find('unlock-video');
   const mediaPath = '/media/' + id;
-  const loadWatch = () => fetch(mediaPath + '/info').then(async response => {
+  let playbackUrl = mediaPath;
+  const loadWatch = () => fetch(onExternalWatch ? '/api/share/' + id : mediaPath + '/info').then(async response => {
     const details = await response.json();
     if (details.passwordRequired) {
       find('watch-meta').textContent = 'This video requires a link password.';
@@ -371,9 +413,14 @@ if (path.startsWith('/v/')) {
     if (!response.ok) throw new Error(details.error);
     unlockForm.hidden = true;
     find('watch-title').textContent = details.title;
-    find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
-      + new Date(details.uploadedAt).toLocaleDateString();
-    showViews(details.views);
+    if (onExternalWatch) {
+      playbackUrl = details.sourceUrl;
+      find('watch-meta').textContent = 'Creator-hosted video';
+    } else {
+      find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
+        + new Date(details.uploadedAt).toLocaleDateString();
+      showViews(details.views);
+    }
     shareVideo.hidden = false;
     openVideo.disabled = false;
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
@@ -402,11 +449,11 @@ if (path.startsWith('/v/')) {
     await previewAd();
     find('playback-video-container').hidden = false;
     openVideo.hidden = true;
-    video.src = '/media/' + id;
+    video.src = playbackUrl;
     video.play().catch(() => { find('playback-status').textContent = 'Tap play to start the video.'; });
   });
 }
-if (!path.startsWith('/v/')) {
+if (!onWatch && !onStudio) {
   const localVideo = find('local-video');
   const status = find('local-status');
   let localUrl;
@@ -586,5 +633,108 @@ async function loadVideos(offset) {
   }
 }
 if (!find('admin-videos').hidden) loadVideos(0);
+if (onStudio) {
+  const status = find('studio-status');
+
+  async function studioRequest(route, method = 'GET', data) {
+    const headers = { 'X-VidLooma-Action': 'studio' };
+    if (data) headers['Content-Type'] = 'application/json';
+    const response = await fetch('/api/studio' + route, {
+      method, headers, body: data ? JSON.stringify(data) : undefined,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not complete the request.');
+    return result;
+  }
+
+  async function refreshLibrary() {
+    const { videos } = await studioRequest('/videos');
+    const list = find('studio-videos');
+    list.replaceChildren();
+    if (!videos.length) {
+      const message = document.createElement('li');
+      message.textContent = 'No video links yet.';
+      list.append(message);
+    }
+    for (const video of videos) {
+      const row = document.createElement('li');
+      const watch = document.createElement('a');
+      const route = '/s/' + encodeURIComponent(video.id);
+      watch.href = route;
+      watch.textContent = video.title;
+      const share = document.createElement('button');
+      share.type = 'button';
+      share.textContent = 'Share link';
+      share.addEventListener('click', () => shareWatchLink(route, status));
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove link';
+      remove.addEventListener('click', async () => {
+        if (!window.confirm('Remove this VidLooma link?')) return;
+        remove.disabled = true;
+        try {
+          await studioRequest('/videos/' + encodeURIComponent(video.id), 'DELETE');
+          await refreshLibrary();
+          status.textContent = 'Link removed.';
+        } catch (error) {
+          status.textContent = error.message;
+          remove.disabled = false;
+        }
+      });
+      row.append(watch, ' ', share, ' ', remove);
+      list.append(row);
+    }
+  }
+
+  async function refreshStudio() {
+    const { session, registrationOpen } = await studioRequest('/session');
+    find('studio-login').hidden = Boolean(session);
+    find('studio-register').hidden = Boolean(session) || !registrationOpen;
+    find('studio-library').hidden = !session;
+    if (session) {
+      find('studio-channel').textContent = session.channel?.displayName || session.creator.displayName;
+      await refreshLibrary();
+    }
+  }
+
+  function bindStudioForm(id, route, success) {
+    const form = find(id);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = form.querySelector('button');
+      button.disabled = true;
+      status.textContent = '';
+      try {
+        const data = Object.fromEntries(new FormData(form));
+        if (route === '/videos') data.playbackPermission = form.elements.playbackPermission.checked;
+        const result = await studioRequest(route, 'POST', data);
+        form.reset();
+        await success(result);
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  bindStudioForm('studio-login', '/login', refreshStudio);
+  bindStudioForm('studio-register', '/register', refreshStudio);
+  bindStudioForm('studio-add', '/videos', async () => {
+    await refreshLibrary();
+    status.textContent = 'Video link created.';
+  });
+  find('studio-logout').addEventListener('click', async () => {
+    try {
+      await studioRequest('/logout', 'POST');
+      status.textContent = 'Signed out.';
+      find('studio-videos').replaceChildren();
+      await refreshStudio();
+    } catch (error) {
+      status.textContent = error.message;
+    }
+  });
+  refreshStudio().catch(error => { status.textContent = error.message; });
+}
 </script>
 </html>

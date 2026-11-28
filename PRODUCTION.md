@@ -9,10 +9,10 @@ A release item is complete when it works in the normal app flow and passes the l
 ## 1. Creator accounts and sharing
 
 - [ ] Connect the Cloudflare D1 Free database and run the migration on a staging database. The migration applied in Wrangler local D1. Local SQL tests covered 100 creator accounts and channels, ownership, quotas, folders, and playback deduplication.
-- [ ] Add creator signup, sign-in, recovery, and session handling. Test isolation for upload, rename, move, delete, and quota changes between accounts. Keep Google and Facebook sign-in for the final phase.
+- [ ] Enable persistent creator signup and sign-in in staging. Registration, login, logout, and cross-account link isolation passed on a test database. Account recovery and managed-upload ownership flows remain pending. Keep Google and Facebook sign-in for the final phase.
 - [ ] Import existing R2 items and retain existing share links. Verify upload history, dates, expiry, manual deletion, and automatic cleanup with staging data.
 - [ ] Add folders, folder sharing, supported non-video files, visibility and access controls. Verify password-protected links on the deployed service.
-- [ ] Allow creator-hosted links from permitted HTTPS media sources. Verify in-app playback, browser fallback, and share links on another phone.
+- [ ] Verify creator-hosted sharing on a second phone. Creating, listing, sharing, and deleting authorized HTTPS links passed local tests. Native link opening and real hosted playback remain pending.
 - [ ] Enforce per-creator and shared managed storage limits. The D1 migration defaults managed storage to zero. Enable automatic 5 GiB increments up to 20 GiB only when the approved shared budget has capacity. Test concurrent upload reservations, failed uploads, quota exhaustion, and deletion.
 - [ ] Enable and verify direct R2 playback. Signed redirects passed local tests with mocked R2 metadata. Set `VIDLOOMA_DIRECT_PLAYBACK=1` in staging and verify R2 access, password gating, seek and resume, expiry, and playback on a second device. Track request and storage usage before expanding hosted uploads.
 

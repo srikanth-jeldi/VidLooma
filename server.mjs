@@ -20,6 +20,11 @@ if (cloud && (!uploadKey || uploadKey.length < 32 || !cloudKey || cloudKey.lengt
 if (cloud && uploadKey === cloudKey) throw new Error('Upload and playback secrets must differ.');
 const playbackKey = cloud ? cloudKey : randomBytes(32);
 const storage = cloud ? await (await import('./cloud-storage.mjs')).connectStorage(process.env) : null;
+const creatorDb = (await import('./db/d1.mjs')).createD1Client(process.env);
+const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
+const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
+  secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
+});
 const playbackSeconds = 3600;
 const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
 
@@ -468,6 +473,10 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
     }
+    if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      return await creatorSite(req, res, path);
+    }
     const token = creatorToken(req);
     const signedIn = (creatorSessions.get(token) || 0) > Date.now();
     if (req.method === 'GET' && path === '/api/admin/videos') {
@@ -536,7 +545,9 @@ const server = createServer(async (req, res) => {
       return respond(res, 200, { title: details.name || 'Shared video', size: details.size, uploadedAt: details.uploadedAt, views: await getViews(match[1]) });
     }
     const watch = watchRoute.exec(path);
-    if (req.method === 'GET' && (path === '/' || path === '/creator' || watch)) {
+    const sharedWatch = creatorSiteModule?.sharedWatchRoute.test(path);
+    const studio = creatorSite && path === '/studio';
+    if (req.method === 'GET' && (path === '/' || path === '/creator' || watch || sharedWatch || studio)) {
       if (watch) {
         const info = await videoInfo(watch[1]);
         if (info && Date.now() >= expirationTime(info)) {
@@ -544,11 +555,12 @@ const server = createServer(async (req, res) => {
         }
         if (info && !info.passwordVerifier) res.setHeader('Set-Cookie', playbackCookie(watch[1]));
       }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && !watch
-        ? page.toString().replace(
+      const html = creatorSite ? page.toString().replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"') : page.toString();
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && path === '/creator'
+        ? html.replace(
           signedIn ? 'id="creator-logout" hidden' : googleEnabled ? 'id="creator-google" hidden' : 'id="creator-login" hidden',
           signedIn ? 'id="creator-logout"' : googleEnabled ? 'id="creator-google"' : 'id="creator-login"').replace('id="admin-videos" hidden', signedIn ? 'id="admin-videos"' : 'id="admin-videos" hidden').replace('id="form"', signedIn ? 'id="form"' : 'id="form" hidden')
-        : page);
+        : html);
       return;
     }
     respond(res, 404, { error: 'Page unavailable.' });
