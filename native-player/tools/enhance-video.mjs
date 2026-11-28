@@ -175,9 +175,14 @@ if (args.length !== 3) {
 } else {
   try {
     process.once('SIGINT', () => cancellation.abort(new Error('Enhancement canceled.')));
+    if (process.env.VIDLOOMA_ENHANCE_CANCEL === 'stdin') {
+      process.stdin.once('data', () => cancellation.abort(new Error('Enhancement canceled.')));
+    }
     await enhance(...args.map(path => resolve(path)));
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
+  } finally {
+    if (process.env.VIDLOOMA_ENHANCE_CANCEL === 'stdin') process.stdin.pause();
   }
 }

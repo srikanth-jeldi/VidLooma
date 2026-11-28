@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'ai_export.dart';
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
@@ -255,6 +257,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  Future<void> _showWindowsAiExport() {
+    final index = _player.state.playlist.index;
+    final uri = index >= 0 && index < _files.length ? _files[index].uri : null;
+    return showAiExportDialog(
+      context,
+      input: uri != null && uri.isScheme('file') ? uri.toFilePath() : null,
+    );
+  }
+
   Future<void> _showEnhanceExport() async {
     final index = _player.state.playlist.index;
     if (_exporting || index < 0 || index >= _files.length) return;
@@ -454,6 +465,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
               ),
               SubmenuButton(
                 menuChildren: [
+                  if (Platform.isWindows)
+                    MenuItemButton(
+                      leadingIcon: const Icon(Icons.auto_awesome, size: 16),
+                      onPressed: _showWindowsAiExport,
+                      child: const Text('AI enhance & export…'),
+                    ),
                   for (final preset in _filters.keys)
                     MenuItemButton(
                       leadingIcon: Icon(

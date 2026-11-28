@@ -6,7 +6,10 @@ Vulkan-compatible GPU with current drivers. Keep FFmpeg and FFprobe on PATH.
 Extract [the official Real-ESRGAN package](https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip)
 and keep the models folder beside its executable.
 
-From the repository root, run:
+In the Windows player, choose **Enhance → AI enhance & export**, select a clip,
+and choose the Real-ESRGAN executable and output folder.
+
+To use the terminal, run from the repository root:
 
     node native-player/tools/enhance-video.mjs "C:\Videos\input.mp4" "C:\Videos\enhanced.mp4" "C:\Tools\Real-ESRGAN\realesrgan-ncnn-vulkan.exe"
 
