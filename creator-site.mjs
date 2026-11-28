@@ -26,7 +26,7 @@ async function readForm(req) {
     throw new CreatorAuthError(415, 'Send JSON form data.');
   }
   const size = Number(req.headers['content-length']);
-  if (!Number.isInteger(size) || size < 2 || size > 8192) {
+  if (!Number.isInteger(size) || size < 2 || size > 16384) {
     throw new CreatorAuthError(400, 'Invalid form size.');
   }
   const chunks = [];

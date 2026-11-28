@@ -57,7 +57,7 @@ export function createExternalMedia(db) {
       `, params);
     },
 
-    async addExternalMedia(creatorId, { title: inputTitle, sourceUrl: inputSource, playbackPermission }) {
+    async addExternalMedia(creatorId, { title: inputTitle, sourceUrl: inputSource, playbackPermission, quality240, quality360, quality720 }) {
       const title = typeof inputTitle === 'string' ? inputTitle.trim() : '';
       if (!title || title.length > 240) throw new CreatorAuthError(400, 'Enter a title up to 240 characters.');
       if (playbackPermission !== true) {
@@ -66,11 +66,35 @@ export function createExternalMedia(db) {
       const { sourceUrl, mimeType } = readSource(inputSource);
       const id = randomUUID();
       const createdAt = Date.now();
-      const [media] = await db.query(`
-        INSERT INTO media_items (id, channel_id, title, source_kind, source_locator, mime_type, created_at_ms, playback_permission_at_ms)
-        SELECT ?, id, ?, 'external', ?, ?, ?, ? FROM channels WHERE creator_id = ? ORDER BY id LIMIT 1
-        RETURNING id
-      `, [id, title, sourceUrl, mimeType, createdAt, createdAt, creatorId]);
+      const qualities = [[240, quality240], [360, quality360], [720, quality720]]
+        .filter(([, url]) => url !== undefined && url !== '')
+        .map(([resolution, url]) => {
+          const variant = readSource(url);
+          if (!mimeType.startsWith('video/') || !variant.mimeType.startsWith('video/')) {
+            throw new CreatorAuthError(400, 'Quality options require direct MP4 or WebM video URLs.');
+          }
+          return { resolution, sourceUrl: variant.sourceUrl };
+        });
+
+      const insert = {
+        sql: `INSERT INTO media_items (id, channel_id, title, source_kind, source_locator, mime_type, created_at_ms, playback_permission_at_ms)
+          SELECT ?, id, ?, 'external', ?, ?, ?, ? FROM channels WHERE creator_id = ? ORDER BY id LIMIT 1 RETURNING id`,
+        params: [id, title, sourceUrl, mimeType, createdAt, createdAt, creatorId],
+      };
+      let media;
+      if (qualities.length) {
+        const [created] = await db.batch([
+          insert,
+          ...qualities.map(variant => ({
+            sql: `INSERT INTO external_video_qualities (media_id, resolution, source_url)
+              SELECT id, ?, ? FROM media_items WHERE id = ?`,
+            params: [variant.resolution, variant.sourceUrl, id],
+          })),
+        ]);
+        [media] = created.results || [];
+      } else {
+        [media] = await db.query(insert.sql, insert.params);
+      }
       if (!media) throw new CreatorAuthError(404, 'Creator channel is unavailable.');
       return { id, title, sourceUrl, mimeType, createdAt };
     },
@@ -87,12 +111,20 @@ export function createExternalMedia(db) {
 
     async publicExternalMedia(mediaId) {
       const [media] = await db.query(`
-        SELECT ${fields}
+        SELECT ${fields}, (
+          SELECT json_group_array(json_object('resolution', q.resolution, 'sourceUrl', q.source_url))
+          FROM (
+            SELECT resolution, source_url FROM external_video_qualities
+            WHERE media_id = m.id ORDER BY resolution
+          ) AS q
+        ) AS qualityJson
         FROM media_items AS m
         WHERE m.id = ? AND m.source_kind = 'external' AND m.status = 'ready'
           AND (m.expires_at_ms IS NULL OR m.expires_at_ms > ?)
       `, [mediaId, Date.now()]);
-      return media || null;
+      if (!media) return null;
+      const { qualityJson, ...details } = media;
+      return { ...details, qualities: JSON.parse(qualityJson) };
     },
   };
 }

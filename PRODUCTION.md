@@ -19,7 +19,7 @@ A release item is complete when it works in the normal app flow and passes the l
 ## 2. Viewer experience and video delivery
 
 - [ ] Complete native link opening on Android and iOS, plus browser fallback. Verify app launch, local file playback, player controls, subtitles, and fullscreen on target devices.
-- [ ] Deliver 240p, 360p, and 720p selection. Verify 4K and 8K on the supported codecs and devices. Define conversion, bitrate, and storage budgets before enabling the quality ladder.
+- [ ] Test creator-hosted 240p, 360p, and 720p switching on phones. Creator-provided renditions are supported. Generate and deliver a quality ladder for managed uploads. Verify 4K and 8K on the supported codecs and devices. Define conversion, bitrate, and storage budgets before enabling the quality ladder.
 - [ ] Confirm which hosted videos allow authorized offline access and ship it for those videos. Cover viewer catalog and micro dramas in the feature-parity check. Creator content rights and permissions must cover playback and downloads.
 - [ ] Test end-to-end playback under load, including concurrent viewers, expired links, unavailable sources, abusive request rates, and free-tier exhaustion.
 

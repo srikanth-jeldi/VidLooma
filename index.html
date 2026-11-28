@@ -116,6 +116,13 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <h2>Share a hosted file</h2>
 <label>Title <input name="title" required maxlength="240"></label>
 <label>Direct HTTPS file URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
+<details>
+<summary>Optional video quality links</summary>
+<p>Use the same video at each resolution so playback position stays in sync.</p>
+<label>240p URL <input name="quality240" type="url" maxlength="2048"></label>
+<label>360p URL <input name="quality360" type="url" maxlength="2048"></label>
+<label>720p URL <input name="quality720" type="url" maxlength="2048"></label>
+</details>
 <label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share this file on VidLooma.</label>
 <button type="submit">Create share link</button>
 </form>
@@ -200,6 +207,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <button type="submit">Unlock video</button>
 <p id="unlock-status" role="status"></p>
 </form>
+<label id="watch-quality-label" hidden>Quality <select id="watch-quality"><option value="">Original</option></select></label>
 <button type="button" id="open-video" disabled>Play video</button>
 <a class="action" id="open-shared-file" target="_blank" rel="noopener noreferrer" hidden>Open file at source</a>
 <button type="button" id="share-video" hidden>Share link</button>
@@ -433,6 +441,23 @@ if (onWatch) {
   const unlockForm = find('unlock-video');
   const mediaPath = '/media/' + id;
   let playbackUrl = mediaPath;
+  let originalUrl = mediaPath;
+  const qualityUrls = new Map();
+  const quality = find('watch-quality');
+  let pendingSeek = null;
+  video.addEventListener('loadedmetadata', () => {
+    if (!pendingSeek) return;
+    const { position, resume } = pendingSeek;
+    pendingSeek = null;
+    video.currentTime = Math.min(position, Number.isFinite(video.duration) ? video.duration : position);
+    if (resume) video.play().catch(() => { find('playback-status').textContent = 'Tap play to continue.'; });
+  });
+  quality.addEventListener('change', () => {
+    playbackUrl = qualityUrls.get(quality.value) || originalUrl;
+    if (!video.getAttribute('src')) return;
+    pendingSeek ||= { position: video.currentTime, resume: !video.paused };
+    video.src = playbackUrl;
+  });
   const loadWatch = () => fetch(onExternalWatch ? '/api/share/' + id : mediaPath + '/info').then(async response => {
     const details = await response.json();
     if (details.passwordRequired) {
@@ -453,7 +478,15 @@ if (onWatch) {
         shareVideo.hidden = false;
         return;
       }
-      playbackUrl = details.sourceUrl;
+      playbackUrl = originalUrl = details.sourceUrl;
+      for (const variant of details.qualities || []) {
+        const option = document.createElement('option');
+        option.value = String(variant.resolution);
+        option.textContent = variant.resolution + 'p';
+        qualityUrls.set(option.value, variant.sourceUrl);
+        quality.append(option);
+      }
+      find('watch-quality-label').hidden = qualityUrls.size === 0;
       find('watch-meta').textContent = 'Creator-hosted video';
     } else {
       find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
