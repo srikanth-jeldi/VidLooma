@@ -101,7 +101,9 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </form>
 <button id="creator-logout" type="button" hidden>Sign out</button>
 <form class="panel" id="form">
-<label for="file">Video file · Up to 100 MB</label>
+<label for="link-password">Link password (optional)</label>
+<input id="link-password" type="password" minlength="8" maxlength="64" autocomplete="new-password">
+<label for="file">Video file</label>
 <input id="file" type="file" accept="video/*,.mkv,.mov,.avi,.wmv,.flv,.webm,.m4v,.3gp,.ts,.mts,.m2ts,.mpg,.mpeg,.ogv" required>
 
 <button id="submit">Upload video</button>
@@ -136,6 +138,12 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <h1 id="watch-title">Shared video</h1>
 <p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
 <p class="watch-meta" id="view-count" hidden></p>
+<form id="unlock-video" hidden>
+<label for="watch-password">Link password</label>
+<input id="watch-password" type="password" required maxlength="64" autocomplete="current-password">
+<button type="submit">Unlock video</button>
+<p id="unlock-status" role="status"></p>
+</form>
 <button type="button" id="open-video" disabled>Play video</button>
 <button type="button" id="share-video" hidden>Share link</button>
 <p id="share-status" class="watch-meta" role="status"></p>
@@ -351,9 +359,17 @@ if (path.startsWith('/v/')) {
       // A metrics request must not interrupt playback.
     }
   }, { once: true });
-  fetch('/api/watch/' + id).then(async response => {
+  const unlockForm = find('unlock-video');
+  const mediaPath = '/media/' + id;
+  const loadWatch = () => fetch(mediaPath + '/info').then(async response => {
     const details = await response.json();
+    if (details.passwordRequired) {
+      find('watch-meta').textContent = 'This video requires a link password.';
+      unlockForm.hidden = false;
+      return;
+    }
     if (!response.ok) throw new Error(details.error);
+    unlockForm.hidden = true;
     find('watch-title').textContent = details.title;
     find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
       + new Date(details.uploadedAt).toLocaleDateString();
@@ -361,6 +377,26 @@ if (path.startsWith('/v/')) {
     shareVideo.hidden = false;
     openVideo.disabled = false;
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
+  loadWatch();
+  unlockForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = unlockForm.querySelector('button');
+    const status = find('unlock-status');
+    button.disabled = true;
+    try {
+      const response = await fetch(mediaPath + '/unlock', {
+        method: 'POST',
+        headers: { 'X-Video-Password': encodeURIComponent(find('watch-password').value) },
+      });
+      if (!response.ok) throw new Error((await response.json()).error);
+      unlockForm.reset();
+      await loadWatch();
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
   openVideo.addEventListener('click', async () => {
     openVideo.disabled = true;
     await previewAd();
@@ -435,7 +471,7 @@ find('form').addEventListener('submit', async event => {
   status.textContent = 'Uploading and preparing video…';
   try {
     const response = await fetch('/api/videos', {
-      method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Video-Name': encodeURIComponent(file.name) }, body: file
+      method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Video-Name': encodeURIComponent(file.name), ...(find('link-password').value ? { 'X-Video-Password': encodeURIComponent(find('link-password').value) } : {}) }, body: file
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
@@ -502,6 +538,7 @@ async function loadVideos(offset) {
       const days = Math.max(0, Math.ceil((video.expiresAt - Date.now()) / 86400000));
       row.textContent = (video.name || 'Video ' + video.id.slice(0, 8))
         + ' · ' + new Intl.NumberFormat().format(video.views) + ' views'
+        + (video.passwordProtected ? ' · Password protected' : '')
         + ' · Uploaded ' + new Date(video.uploadedAt).toLocaleString()
         + ' · Expires ' + new Date(video.expiresAt).toLocaleString()
         + ' · ' + (days ? days + ' days left' : 'Expired')
