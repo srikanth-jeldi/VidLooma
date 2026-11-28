@@ -278,12 +278,42 @@ async function videoEntries() {
   }))).filter(Boolean);
 }
 
+const viewUpdates = new Map();
+
+async function getViews(id) {
+  if (storage) return storage.views(id);
+  try {
+    return Number(await readFile(new URL(id + '.views', folder), 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return 0;
+  }
+}
+
+async function countView(id) {
+  if (storage) return storage.countView(id);
+  const previous = viewUpdates.get(id) || Promise.resolve();
+  const update = previous.catch(() => {}).then(async () => {
+    const views = (await getViews(id)) + 1;
+    const staging = new URL(id + '.views.part', folder);
+    await writeFile(staging, String(views));
+    await rename(staging, new URL(id + '.views', folder));
+    return views;
+  });
+  viewUpdates.set(id, update);
+  try {
+    return await update;
+  } finally {
+    if (viewUpdates.get(id) === update) viewUpdates.delete(id);
+  }
+}
+
 async function listVideos(offset) {
   const indexed = await videoEntries();
   indexed.sort((a, b) => b.uploadedAt - a.uploadedAt || a.id.localeCompare(b.id));
   const videos = (await Promise.all(indexed.slice(offset, offset + 20).map(async entry => {
     const details = storage ? await videoInfo(entry.id) : entry;
-    return details && { id: entry.id, ...details, expiresAt: expirationTime(details) };
+    return details && { id: entry.id, ...details, expiresAt: expirationTime(details), views: await getViews(entry.id) };
   }))).filter(Boolean);
   return { videos, total: indexed.length, used: reserved, cap, plan, retentionDays };
 }
@@ -365,6 +395,7 @@ async function cleanExpiredVideos() {
   }
 }
 const adminVideoRoute = new RegExp('^/api/admin/videos/(' + idPattern + ')$');
+const viewRoute = new RegExp('^/media/(' + idPattern + ')/views$');
 const mediaRoute = new RegExp('^/media/(' + idPattern + ')$');
 const watchRoute = new RegExp('^/v/(' + idPattern + ')$');
 const server = createServer(async (req, res) => {
@@ -407,6 +438,17 @@ const server = createServer(async (req, res) => {
       if ((uploadKey || googleEnabled) && !signedIn) return respond(res, 401, { error: 'Sign in to upload a video.' });
       return await upload(req, res);
     }
+    const view = viewRoute.exec(path);
+    if (req.method === 'POST' && view) {
+      const id = view[1];
+      if (req.headers['x-vidlooma-action'] !== 'playback-start' || !canPlay(req, id)) {
+        return respond(res, 403, { error: 'Open the watch link to play this video.' });
+      }
+      const info = await videoInfo(id);
+      if (!info) return respond(res, 404, { error: 'Video unavailable.' });
+      if (Date.now() >= expirationTime(info)) return respond(res, 410, { error: 'Video expired.' });
+      return respond(res, 200, { views: await countView(id) });
+    }
     const media = mediaRoute.exec(path);
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     res.setHeader('Referrer-Policy', 'no-referrer');
@@ -421,7 +463,7 @@ const server = createServer(async (req, res) => {
       const details = await videoInfo(match[1]);
       if (!details) return respond(res, 404, { error: 'Video unavailable.' });
       if (Date.now() >= expirationTime(details)) return respond(res, 410, { error: 'Video expired.' });
-      return respond(res, 200, { title: details.name || 'Shared video', size: details.size, uploadedAt: details.uploadedAt });
+      return respond(res, 200, { title: details.name || 'Shared video', size: details.size, uploadedAt: details.uploadedAt, views: await getViews(match[1]) });
     }
     const watch = watchRoute.exec(path);
     if (req.method === 'GET' && (path === '/' || path === '/creator' || watch)) {

@@ -13,6 +13,16 @@ export async function connectStorage(env) {
   });
   const Prefix = 'demo/';
   const target = id => ({ Bucket: R2_BUCKET, Key: Prefix + id + '.mp4' });
+  const viewsTarget = id => ({ Bucket: R2_BUCKET, Key: Prefix + id + '.views' });
+  async function readViews(id) {
+    try {
+      const result = await client.send(new GetObjectCommand(viewsTarget(id)));
+      return { views: Number(await result.Body.transformToString()), etag: result.ETag };
+    } catch (error) {
+      if (error.$metadata?.httpStatusCode !== 404) throw error;
+      return { views: 0 };
+    }
+  }
   async function list() {
     const items = [];
     let token;
@@ -30,6 +40,25 @@ export async function connectStorage(env) {
   return {
     used: (await list()).reduce((sum, item) => sum + item.size, 0),
     list,
+    async views(id) {
+      return (await readViews(id)).views;
+    },
+    async countView(id) {
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const { views, etag } = await readViews(id);
+        try {
+          await client.send(new PutObjectCommand({
+            ...viewsTarget(id), Body: String(views + 1),
+            ...(etag ? { IfMatch: etag } : { IfNoneMatch: '*' }),
+          }));
+          return views + 1;
+        } catch (error) {
+          if (error.$metadata?.httpStatusCode !== 412) throw error;
+          await new Promise(resolve => setTimeout(resolve, 25 * (attempt + 1)));
+        }
+      }
+      throw new Error('View count is temporarily busy.');
+    },
     async put(id, file, size, name, retentionDays) {
       await client.send(new PutObjectCommand({
         ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays) },

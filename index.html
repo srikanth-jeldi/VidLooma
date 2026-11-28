@@ -135,6 +135,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <div class="panel" id="watch-card">
 <h1 id="watch-title">Shared video</h1>
 <p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
+<p class="watch-meta" id="view-count" hidden></p>
 <button type="button" id="open-video" disabled>Play video</button>
 <p class="ad-preview" id="watch-ad" hidden>Advertisement placement · Demo</p>
 </div>
@@ -331,12 +332,28 @@ if (path.startsWith('/v/')) {
   addPlayerTools(video, find('playback-status'));
   const openVideo = find('open-video');
   const id = path.slice(3);
+  const viewCount = find('view-count');
+  function showViews(views) {
+    viewCount.textContent = new Intl.NumberFormat().format(views) + (views === 1 ? ' view' : ' views');
+    viewCount.hidden = false;
+  }
+  video.addEventListener('playing', async () => {
+    try {
+      const response = await fetch('/media/' + id + '/views', {
+        method: 'POST', headers: { 'X-VidLooma-Action': 'playback-start' },
+      });
+      if (response.ok) showViews((await response.json()).views);
+    } catch {
+      // A metrics request must not interrupt playback.
+    }
+  }, { once: true });
   fetch('/api/watch/' + id).then(async response => {
     const details = await response.json();
     if (!response.ok) throw new Error(details.error);
     find('watch-title').textContent = details.title;
     find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
       + new Date(details.uploadedAt).toLocaleDateString();
+    showViews(details.views);
     openVideo.disabled = false;
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
   openVideo.addEventListener('click', async () => {
@@ -456,6 +473,7 @@ async function loadVideos(offset) {
       const row = document.createElement('li');
       const days = Math.max(0, Math.ceil((video.expiresAt - Date.now()) / 86400000));
       row.textContent = (video.name || 'Video ' + video.id.slice(0, 8))
+        + ' · ' + new Intl.NumberFormat().format(video.views) + ' views'
         + ' · Uploaded ' + new Date(video.uploadedAt).toLocaleString()
         + ' · Expires ' + new Date(video.expiresAt).toLocaleString()
         + ' · ' + (days ? days + ' days left' : 'Expired')
