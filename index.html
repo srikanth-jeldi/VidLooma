@@ -113,20 +113,20 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <p id="studio-channel"></p>
 <button type="button" id="studio-logout">Sign out</button>
 <form class="panel" id="studio-add">
-<h2>Share a hosted video</h2>
-<label>Video title <input name="title" required maxlength="240"></label>
-<label>Direct HTTPS video URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
-<label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share and play this video on VidLooma.</label>
+<h2>Share a hosted file</h2>
+<label>Title <input name="title" required maxlength="240"></label>
+<label>Direct HTTPS file URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
+<label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share this file on VidLooma.</label>
 <button type="submit">Create share link</button>
 </form>
-<h2>Your video links</h2>
+<h2>Your shared links</h2>
 <form class="panel" id="studio-new-folder">
 <h2>Create a folder</h2>
 <label>Folder name <input name="name" required maxlength="120"></label>
 <label>Parent folder <select id="studio-folder-parent" name="parentId"></select></label>
 <button type="submit">Create folder</button>
 </form>
-<label>Show video links in <select id="studio-folder-filter"></select></label>
+<label>Show shared links in <select id="studio-folder-filter"></select></label>
 <button type="button" id="studio-folder-delete" hidden>Delete selected folder</button>
 <button type="button" id="studio-folder-share" hidden>Share selected folder</button>
 <button type="button" id="studio-folder-unshare" hidden>Turn off folder link</button>
@@ -201,6 +201,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <p id="unlock-status" role="status"></p>
 </form>
 <button type="button" id="open-video" disabled>Play video</button>
+<a class="action" id="open-shared-file" target="_blank" rel="noopener noreferrer" hidden>Open file at source</a>
 <button type="button" id="share-video" hidden>Share link</button>
 <p id="share-status" class="watch-meta" role="status"></p>
 <p class="ad-preview" id="watch-ad" hidden>Advertisement placement · Demo</p>
@@ -404,6 +405,7 @@ if (onWatch) {
   addPlayerTools(video, find('playback-status'));
   const openVideo = find('open-video');
   const shareVideo = find('share-video');
+  const openSharedFile = find('open-shared-file');
   shareVideo.addEventListener('click', () => shareWatchLink(path, find('share-status')));
   const id = path.slice(3);
   const viewCount = find('view-count');
@@ -442,6 +444,15 @@ if (onWatch) {
     unlockForm.hidden = true;
     find('watch-title').textContent = details.title;
     if (onExternalWatch) {
+      const isVideo = details.mimeType.startsWith('video/') || details.mimeType === 'application/vnd.apple.mpegurl';
+      if (!isVideo) {
+        find('watch-meta').textContent = 'Creator-hosted file';
+        openSharedFile.href = details.sourceUrl;
+        openSharedFile.hidden = false;
+        openVideo.hidden = true;
+        shareVideo.hidden = false;
+        return;
+      }
       playbackUrl = details.sourceUrl;
       find('watch-meta').textContent = 'Creator-hosted video';
     } else {
@@ -684,7 +695,7 @@ if (onSharedFolder) {
       items.append(row);
     }
     for (const folder of result.folders) addItem(folder.name, path + '?folder=' + encodeURIComponent(folder.id), 'Folder');
-    for (const video of result.videos) addItem(video.title, '/s/' + encodeURIComponent(video.id), 'Video');
+    for (const video of result.videos) addItem(video.title, '/s/' + encodeURIComponent(video.id), 'Media');
     function addPage(label, param, offset) {
       const query = new URLSearchParams(selection);
       query.set(param, offset);
@@ -736,7 +747,7 @@ if (onStudio) {
   function fillFolders(select, filterOptions = false) {
     const byId = new Map(folderList.map(folder => [folder.id, folder]));
     select.replaceChildren();
-    if (filterOptions) addFolderOption(select, '', 'All video links');
+    if (filterOptions) addFolderOption(select, '', 'All shared links');
     addFolderOption(select, filterOptions ? 'root' : '', 'No folder');
     for (const folder of folderList) {
       const reversePath = [folder.name];
@@ -768,7 +779,7 @@ if (onStudio) {
       try {
         await studioRequest('/videos/' + encodeURIComponent(video.id), 'PATCH', { folderId: select.value || null });
         await refreshLibrary();
-        status.textContent = 'Video link moved.';
+        status.textContent = 'Link moved.';
       } catch (error) {
         select.value = video.folderId || '';
         status.textContent = error.message;
@@ -795,7 +806,7 @@ if (onStudio) {
     list.replaceChildren();
     if (!videos.length) {
       const message = document.createElement('li');
-      message.textContent = 'No video links yet.';
+      message.textContent = 'No shared links yet.';
       list.append(message);
     }
     for (const video of videos) {
@@ -870,7 +881,7 @@ if (onStudio) {
     filter.value = 'root';
     showFolderActions();
     await refreshLibrary();
-    status.textContent = 'Video link created.';
+    status.textContent = 'Link created.';
   });
   bindStudioForm('studio-new-folder', '/folders', async folder => {
     offset = 0;

@@ -165,7 +165,7 @@ export function createCreatorSite(db, { secure, inviteCode }) {
       if (path === '/api/studio/videos' && req.method === 'POST') {
         const input = await readForm(req);
         if (input.playbackPermission !== true) {
-          return json(res, 400, { error: 'Confirm permission to share and play this video.' });
+          return json(res, 400, { error: 'Confirm permission to share this file.' });
         }
         const video = await media.addExternalMedia(session.creator.id, input);
         return json(res, 201, video);

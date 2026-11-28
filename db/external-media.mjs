@@ -8,27 +8,33 @@ const mediaTypes = new Map([
   ['m4v', 'video/mp4'],
   ['webm', 'video/webm'],
   ['m3u8', 'application/vnd.apple.mpegurl'],
+  ['pdf', 'application/pdf'],
+  ['png', 'image/png'],
+  ['jpg', 'image/jpeg'],
+  ['jpeg', 'image/jpeg'],
+  ['webp', 'image/webp'],
+  ['zip', 'application/zip'],
 ]);
 
 function readSource(input) {
   if (typeof input !== 'string' || input.length > 2048) {
-    throw new CreatorAuthError(400, 'Enter a direct HTTPS video URL.');
+    throw new CreatorAuthError(400, 'Enter a direct HTTPS file URL.');
   }
   let source;
   try {
     source = new URL(input);
   } catch {
-    throw new CreatorAuthError(400, 'Enter a direct HTTPS video URL.');
+    throw new CreatorAuthError(400, 'Enter a direct HTTPS file URL.');
   }
   const hostname = source.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (source.protocol !== 'https:' || source.username || source.password || !hostname.includes('.') ||
       isIP(hostname) || localSuffixes.test(hostname) || source.port) {
-    throw new CreatorAuthError(400, 'Use a direct HTTPS video from a public hosting domain.');
+    throw new CreatorAuthError(400, 'Use a direct HTTPS file from a public hosting domain.');
   }
   const extension = /\.([a-z0-9]+)$/i.exec(source.pathname)?.[1].toLowerCase();
   const mimeType = mediaTypes.get(extension);
   if (!mimeType) {
-    throw new CreatorAuthError(400, 'Use a direct MP4, WebM, or HLS video URL.');
+    throw new CreatorAuthError(400, 'Use an MP4, WebM, HLS, PDF, PNG, JPEG, WebP, or ZIP URL.');
   }
   source.hash = '';
   if (source.href.length > 2048) throw new CreatorAuthError(400, 'Enter a shorter video URL.');
@@ -55,7 +61,7 @@ export function createExternalMedia(db) {
       const title = typeof inputTitle === 'string' ? inputTitle.trim() : '';
       if (!title || title.length > 240) throw new CreatorAuthError(400, 'Enter a title up to 240 characters.');
       if (playbackPermission !== true) {
-        throw new CreatorAuthError(400, 'Confirm you have permission to share and play this video.');
+        throw new CreatorAuthError(400, 'Confirm you have permission to share this file.');
       }
       const { sourceUrl, mimeType } = readSource(inputSource);
       const id = randomUUID();
