@@ -21,6 +21,7 @@ if (cloud && uploadKey === cloudKey) throw new Error('Upload and playback secret
 const playbackKey = cloud ? cloudKey : randomBytes(32);
 const storage = cloud ? await (await import('./cloud-storage.mjs')).connectStorage(process.env) : null;
 const playbackSeconds = 3600;
+const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
 
 function playbackSignature(id, expires) {
   return createHmac('sha256', playbackKey).update(id + ':' + expires).digest('hex');
@@ -32,14 +33,19 @@ function playbackCookie(id) {
     + '; Max-Age=' + playbackSeconds + '; Path=/media/' + id + '; HttpOnly; SameSite=Strict' + (cloud ? '; Secure' : '');
 }
 
-function canPlay(req, id) {
+function playbackExpiry(req, id) {
   const cookie = (req.headers.cookie || '').split(';').map(value => value.trim())
     .find(value => value.startsWith('vidlooma_playback='));
   const match = /^vidlooma_playback=(\d{1,12})\.([a-f0-9]{64})$/.exec(cookie || '');
-  if (!match) return false;
+  if (!match) return 0;
   const expires = Number(match[1]);
-  if (expires <= Math.floor(Date.now() / 1000)) return false;
-  return timingSafeEqual(Buffer.from(match[2], 'hex'), Buffer.from(playbackSignature(id, expires), 'hex'));
+  if (expires <= Math.floor(Date.now() / 1000)) return 0;
+  const valid = timingSafeEqual(Buffer.from(match[2], 'hex'), Buffer.from(playbackSignature(id, expires), 'hex'));
+  return valid ? expires : 0;
+}
+
+function canPlay(req, id) {
+  return playbackExpiry(req, id) > 0;
 }
 
 const maxBytes = 100 * 1024 * 1024;
@@ -366,7 +372,7 @@ async function listVideos(offset) {
   return { videos, total: indexed.length, used: reserved, cap, plan, retentionDays };
 }
 
-async function serveMedia(req, res, id) {
+async function serveMedia(req, res, id, accessExpiresAt) {
   const file = new URL(id + '.mp4', folder);
   const info = await videoInfo(id);
   if (!info) return respond(res, 404, { error: 'Video unavailable.' });
@@ -392,6 +398,13 @@ async function serveMedia(req, res, id) {
       return;
     }
     headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
+  }
+  if (directPlayback && req.method === 'GET') {
+    const mediaExpiresAt = Math.floor(expirationTime(info) / 1000);
+    const expiresIn = Math.min(accessExpiresAt, mediaExpiresAt) - Math.ceil(Date.now() / 1000);
+    if (expiresIn < 1) return respond(res, 403, { error: 'Reopen the watch link to continue playing.' });
+    const location = await storage.playbackUrl(id, expiresIn);
+    return res.writeHead(307, { Location: location, 'Cache-Control': 'private, no-store' }).end();
   }
   headers['Content-Length'] = end - start + 1;
   const stream = req.method === 'HEAD' ? null : storage ? await storage.read(id, start, end) : createReadStream(file, { start, end });
@@ -506,8 +519,9 @@ const server = createServer(async (req, res) => {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     if (media && ['GET', 'HEAD'].includes(req.method)) {
-      if (!canPlay(req, media[1])) return respond(res, 403, { error: 'Open the watch link to play this video.' });
-      return await serveMedia(req, res, media[1]);
+      const accessExpiresAt = playbackExpiry(req, media[1]);
+      if (!accessExpiresAt) return respond(res, 403, { error: 'Open the watch link to play this video.' });
+      return await serveMedia(req, res, media[1], accessExpiresAt);
     }
     const detailsMatch = detailsRoute.exec(path);
     if (req.method === 'GET' && (detailsMatch || path.startsWith('/api/watch/'))) {

@@ -1,4 +1,5 @@
 import { S3Client, ListObjectsV2Command, HeadObjectCommand, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createReadStream } from 'node:fs';
 
 export async function connectStorage(env) {
@@ -61,7 +62,7 @@ export async function connectStorage(env) {
     },
     async put(id, file, size, name, retentionDays, passwordVerifier) {
       await client.send(new PutObjectCommand({
-        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays), ...(passwordVerifier ? { passwordverifier: passwordVerifier } : {}) },
+        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', CacheControl: 'private, no-store', Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays), ...(passwordVerifier ? { passwordverifier: passwordVerifier } : {}) },
       }));
     },
     async remove(id) {
@@ -74,6 +75,9 @@ export async function connectStorage(env) {
       } catch (error) {
         if (error.$metadata?.httpStatusCode !== 404) throw error;
       }
+    },
+    playbackUrl(id, expiresIn) {
+      return getSignedUrl(client, new GetObjectCommand(target(id)), { expiresIn });
     },
     async read(id, start, end) {
       const result = await client.send(new GetObjectCommand({ ...target(id), Range: 'bytes=' + start + '-' + end }));
