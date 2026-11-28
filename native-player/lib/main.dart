@@ -83,7 +83,7 @@ class _VidLoomaState extends State<VidLooma> with WidgetsBindingObserver {
       scaffoldBackgroundColor: const Color(0xff0b1020),
       useMaterial3: true,
     ),
-    home: const PlayerScreen(),
+    routes: {'/': (_) => const PlayerScreen()},
   );
 }
 
