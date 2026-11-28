@@ -11,6 +11,21 @@ const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
 const page = await readFile(new URL('./index.html', import.meta.url));
 const logo = await readFile(new URL('./vidlooma-white.png', import.meta.url));
+const webAdsScript = await readFile(new URL('./web-ads.mjs', import.meta.url));
+const adTag = approvedAdTag(process.env.VIDLOOMA_IMA_AD_TAG);
+
+function approvedAdTag(value) {
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.port || url.username || url.password ||
+        !['pubads.g.doubleclick.net', 'securepubads.g.doubleclick.net'].includes(url.hostname) ||
+        url.pathname !== '/gampad/ads' || url.hash) throw new Error();
+    return url.href.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+  } catch {
+    throw new Error('Configure an approved Google Ad Manager VAST URL.');
+  }
+}
 const cloud = process.env.VIDLOOMA_CLOUD === '1';
 const uploadKey = process.env.VIDLOOMA_UPLOAD_KEY;
 const cloudKey = process.env.VIDLOOMA_PLAYBACK_KEY;
@@ -470,6 +485,9 @@ const server = createServer(async (req, res) => {
   try {
     const { pathname: path, searchParams } = new URL(req.url, 'http://localhost');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.method === 'GET' && path === '/web-ads.mjs' && adTag) {
+      return res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' }).end(webAdsScript);
+    }
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
     }
@@ -546,8 +564,9 @@ const server = createServer(async (req, res) => {
     }
     const watch = watchRoute.exec(path);
     const sharedWatch = creatorSiteModule?.sharedWatchRoute.test(path);
+    const sharedFolder = creatorSiteModule?.sharedFolderRoute.test(path);
     const studio = creatorSite && path === '/studio';
-    if (req.method === 'GET' && (path === '/' || path === '/creator' || watch || sharedWatch || studio)) {
+    if (req.method === 'GET' && (path === '/' || path === '/creator' || watch || sharedWatch || sharedFolder || studio)) {
       if (watch) {
         const info = await videoInfo(watch[1]);
         if (info && Date.now() >= expirationTime(info)) {
@@ -555,7 +574,8 @@ const server = createServer(async (req, res) => {
         }
         if (info && !info.passwordVerifier) res.setHeader('Set-Cookie', playbackCookie(watch[1]));
       }
-      const html = creatorSite ? page.toString().replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"') : page.toString();
+      let html = creatorSite ? page.toString().replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"') : page.toString();
+      if (watch && adTag) html = html.replace('data-ad-tag=""', 'data-ad-tag="' + adTag + '"');
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && path === '/creator'
         ? html.replace(
           signedIn ? 'id="creator-logout" hidden' : googleEnabled ? 'id="creator-google" hidden' : 'id="creator-login" hidden',

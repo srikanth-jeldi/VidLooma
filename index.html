@@ -76,6 +76,8 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 #studio label { display: block; margin-bottom: 12px; }
 #studio input:not([type=checkbox]) { display: block; width: 100%; }
 #studio-videos li { margin-bottom: 10px; }
+#playback-video-container { position: relative; }
+#video-ad-layer { position: absolute; inset: 0; z-index: 3; background: #06090f; }
 </style>
 <header><a href="/"><img src="/vidlooma-white.png" alt="VidLooma" width="240" height="80"></a><a class="creator-entry" href="/creator">Creator sign-in</a></header>
 <main>
@@ -126,6 +128,8 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </form>
 <label>Show video links in <select id="studio-folder-filter"></select></label>
 <button type="button" id="studio-folder-delete" hidden>Delete selected folder</button>
+<button type="button" id="studio-folder-share" hidden>Share selected folder</button>
+<button type="button" id="studio-folder-unshare" hidden>Turn off folder link</button>
 <ul id="studio-videos"></ul>
 <button type="button" id="studio-videos-prev" hidden>Previous</button>
 <button type="button" id="studio-videos-next" hidden>Next</button>
@@ -179,6 +183,12 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <button id="video-prev" type="button" hidden>Previous</button>
 <button id="video-next" type="button" hidden>Next</button>
 </section>
+<section id="shared-folder" hidden>
+<h1 id="shared-folder-title">Shared folder</h1>
+<p id="shared-folder-status" class="watch-meta" role="status">Opening folder…</p>
+<p><a id="shared-folder-root" hidden>Back to shared folder</a></p>
+<ul id="shared-folder-items"></ul>
+</section>
 <section id="player" hidden>
 <div class="panel" id="watch-card">
 <h1 id="watch-title">Shared video</h1>
@@ -195,7 +205,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <p id="share-status" class="watch-meta" role="status"></p>
 <p class="ad-preview" id="watch-ad" hidden>Advertisement placement · Demo</p>
 </div>
-<div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
+<div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video><div id="video-ad-layer" data-ad-tag="" aria-label="Advertisement" hidden></div></div>
 <p id="playback-status" role="status"></p>
 </section>
 <dialog id="demo-ad">
@@ -227,13 +237,15 @@ async function previewAd() {
 const onHome = path === '/';
 const onCreator = path === '/creator';
 const onStudio = path === '/studio';
+const onSharedFolder = path.startsWith('/f/');
+find('shared-folder').hidden = !onSharedFolder;
 const onExternalWatch = path.startsWith('/s/');
 const onWatch = onExternalWatch || path.startsWith('/v/');
 find('studio').hidden = !onStudio;
 find('home').hidden = !onHome;
 find('upload').hidden = !onCreator;
 if (!onCreator) find('admin-videos').hidden = true;
-if (onCreator || onStudio) find('local-player').hidden = true;
+if (onCreator || onStudio || onSharedFolder) find('local-player').hidden = true;
 if (adPreview) {
   find('home-ad').hidden = false;
   find('watch-ad').hidden = false;
@@ -399,8 +411,14 @@ if (onWatch) {
     viewCount.textContent = new Intl.NumberFormat().format(views) + (views === 1 ? ' view' : ' views');
     viewCount.hidden = false;
   }
-  video.addEventListener('playing', async () => {
-    if (onExternalWatch) return;
+  const adLayer = find('video-ad-layer');
+  let preRoll;
+  if (!onExternalWatch && !adPreview && adLayer.dataset.adTag) {
+    import('/web-ads.mjs').then(({ createWebPreRoll }) => {
+      preRoll = createWebPreRoll(video, adLayer, adLayer.dataset.adTag);
+    }).catch(() => {});
+  }
+  const countPlayback = async () => {
     try {
       const response = await fetch('/media/' + id + '/views', {
         method: 'POST', headers: { 'X-VidLooma-Action': 'playback-start' },
@@ -409,7 +427,7 @@ if (onWatch) {
     } catch {
       // A metrics request must not interrupt playback.
     }
-  }, { once: true });
+  };
   const unlockForm = find('unlock-video');
   const mediaPath = '/media/' + id;
   let playbackUrl = mediaPath;
@@ -456,14 +474,16 @@ if (onWatch) {
   });
   openVideo.addEventListener('click', async () => {
     openVideo.disabled = true;
-    await previewAd();
+    if (adPreview && !preRoll) await previewAd();
     find('playback-video-container').hidden = false;
     openVideo.hidden = true;
     video.src = playbackUrl;
+    if (preRoll) await preRoll.playFromGesture();
+    if (!onExternalWatch) video.addEventListener('playing', countPlayback, { once: true });
     video.play().catch(() => { find('playback-status').textContent = 'Tap play to start the video.'; });
   });
 }
-if (!onWatch && !onStudio) {
+if (!onWatch && !onStudio && !onSharedFolder) {
   const localVideo = find('local-video');
   const status = find('local-status');
   let localUrl;
@@ -643,6 +663,41 @@ async function loadVideos(offset) {
   }
 }
 if (!find('admin-videos').hidden) loadVideos(0);
+if (onSharedFolder) {
+  const status = find('shared-folder-status');
+  const rootLink = find('shared-folder-root');
+  const items = find('shared-folder-items');
+  const selection = new URLSearchParams(location.search);
+  const url = '/api/share/folders/' + path.slice(3) + '?' + selection;
+  fetch(url).then(async response => {
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Folder unavailable.');
+    find('shared-folder-title').textContent = result.folder.name;
+    rootLink.href = path;
+    rootLink.hidden = result.folder.id === result.rootFolderId;
+    function addItem(name, href, type) {
+      const row = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = href;
+      link.textContent = name;
+      row.append(type + ' · ', link);
+      items.append(row);
+    }
+    for (const folder of result.folders) addItem(folder.name, path + '?folder=' + encodeURIComponent(folder.id), 'Folder');
+    for (const video of result.videos) addItem(video.title, '/s/' + encodeURIComponent(video.id), 'Video');
+    function addPage(label, param, offset) {
+      const query = new URLSearchParams(selection);
+      query.set(param, offset);
+      addItem(label, path + '?' + query, 'Page');
+    }
+    if (Number(selection.get('fo')) > 0) addPage('Previous folders', 'fo', Math.max(0, Number(selection.get('fo')) - 100));
+    if (result.nextFolderOffset !== null) addPage('More folders', 'fo', result.nextFolderOffset);
+    if (Number(selection.get('vo')) > 0) addPage('Previous videos', 'vo', Math.max(0, Number(selection.get('vo')) - 100));
+    if (result.nextVideoOffset !== null) addPage('More videos', 'vo', result.nextVideoOffset);
+    status.textContent = items.childElementCount ? '' : 'This folder is empty.';
+  }).catch(error => { status.textContent = error.message || 'Folder unavailable.'; });
+}
+
 if (onStudio) {
   const status = find('studio-status');
 
@@ -662,6 +717,12 @@ if (onStudio) {
   let listRevision = 0;
   const filter = find('studio-folder-filter');
   const deleteFolder = find('studio-folder-delete');
+  const shareFolder = find('studio-folder-share');
+  const unshareFolder = find('studio-folder-unshare');
+  function showFolderActions() {
+    const noSelectedFolder = !filter.value || filter.value === 'root';
+    deleteFolder.hidden = shareFolder.hidden = unshareFolder.hidden = noSelectedFolder;
+  }
   const previous = find('studio-videos-prev');
   const next = find('studio-videos-next');
 
@@ -694,7 +755,7 @@ if (onStudio) {
     fillFolders(filter, true);
     fillFolders(find('studio-folder-parent'));
     filter.value = [...filter.options].some(option => option.value === selection) ? selection : '';
-    deleteFolder.hidden = !filter.value || filter.value === 'root';
+    showFolderActions();
   }
 
   function moveSelector(video) {
@@ -807,7 +868,7 @@ if (onStudio) {
   bindStudioForm('studio-add', '/videos', async () => {
     offset = 0;
     filter.value = 'root';
-    deleteFolder.hidden = true;
+    showFolderActions();
     await refreshLibrary();
     status.textContent = 'Video link created.';
   });
@@ -819,7 +880,7 @@ if (onStudio) {
   });
   filter.addEventListener('change', () => {
     offset = 0;
-    deleteFolder.hidden = !filter.value || filter.value === 'root';
+    showFolderActions();
     refreshLibrary().catch(error => { status.textContent = error.message; });
   });
   previous.addEventListener('click', () => {
@@ -843,6 +904,29 @@ if (onStudio) {
       status.textContent = error.message;
     } finally {
       deleteFolder.disabled = false;
+    }
+  });
+  shareFolder.addEventListener('click', async () => {
+    shareFolder.disabled = true;
+    try {
+      const result = await studioRequest('/folders/' + encodeURIComponent(filter.value) + '/share', 'POST');
+      await shareWatchLink('/f/' + encodeURIComponent(result.token), status);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      shareFolder.disabled = false;
+    }
+  });
+  unshareFolder.addEventListener('click', async () => {
+    if (!window.confirm('Turn off this folder link? Individual video links will still work.')) return;
+    unshareFolder.disabled = true;
+    try {
+      await studioRequest('/folders/' + encodeURIComponent(filter.value) + '/share', 'DELETE');
+      status.textContent = 'Folder link turned off.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      unshareFolder.disabled = false;
     }
   });
   find('studio-logout').addEventListener('click', async () => {

@@ -2,10 +2,15 @@ import { timingSafeEqual } from 'node:crypto';
 import { createCreatorAuth, CreatorAuthError, creatorSessionSeconds } from './db/creator-auth.mjs';
 import { createExternalMedia } from './db/external-media.mjs';
 import { createCreatorFolders } from './db/creator-folders.mjs';
+import { createFolderShares } from './db/folder-shares.mjs';
 
 const sessionCookie = 'vidlooma_studio';
 const idPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 export const sharedWatchRoute = new RegExp('^/s/(' + idPattern + ')$');
+const shareTokenPattern = '[A-Za-z0-9_-]{43}';
+export const sharedFolderRoute = new RegExp('^/f/(' + shareTokenPattern + ')$');
+const publicFolderApi = new RegExp('^/api/share/folders/(' + shareTokenPattern + ')$');
+const ownerFolderShareApi = new RegExp('^/api/studio/folders/(' + idPattern + ')/share$');
 const mediaApi = new RegExp('^/api/studio/videos/(' + idPattern + ')$');
 const folderApi = new RegExp('^/api/studio/folders/(' + idPattern + ')$');
 const publicId = new RegExp('^' + idPattern + '$');
@@ -39,6 +44,7 @@ export function createCreatorSite(db, { secure, inviteCode }) {
   const accounts = createCreatorAuth(db);
   const media = createExternalMedia(db);
   const folders = createCreatorFolders(db);
+  const folderShares = createFolderShares(db);
   let authWindowEnds = 0;
   let authAttempts = 0;
   let authInProgress = 0;
@@ -91,6 +97,15 @@ export function createCreatorSite(db, { secure, inviteCode }) {
   return async function handleCreatorSite(req, res, path, searchParams) {
     try {
       if (req.method === 'GET') {
+        const sharedFolder = publicFolderApi.exec(path);
+        if (sharedFolder) {
+          const folderId = searchParams.get('folder');
+          if (folderId && !publicId.test(folderId)) return json(res, 404, { error: 'Folder unavailable.' });
+          const folderOffset = Number(searchParams.get('fo') || 0);
+          const videoOffset = Number(searchParams.get('vo') || 0);
+          const result = await folderShares.publicFolderShare(sharedFolder[1], folderId || null, { folderOffset, videoOffset });
+          return result ? json(res, 200, result) : json(res, 404, { error: 'Folder unavailable.' });
+        }
         const shared = shareApi.exec(path);
         if (shared) {
           const video = await media.publicExternalMedia(shared[1]);
@@ -122,6 +137,14 @@ export function createCreatorSite(db, { secure, inviteCode }) {
       }
       if (path === '/api/studio/folders' && req.method === 'POST') {
         return json(res, 201, await folders.addFolder(creatorId, await readForm(req)));
+      }
+      const shareFolder = ownerFolderShareApi.exec(path);
+      if (shareFolder && req.method === 'POST') {
+        return json(res, 200, await folderShares.enableFolderShare(creatorId, shareFolder[1]));
+      }
+      if (shareFolder && req.method === 'DELETE') {
+        const disabled = await folderShares.disableFolderShare(creatorId, shareFolder[1]);
+        return disabled ? json(res, 200, { disabled: true }) : json(res, 404, { error: 'Folder link unavailable.' });
       }
       const folder = folderApi.exec(path);
       if (folder && req.method === 'DELETE') {
