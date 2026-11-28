@@ -5,7 +5,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
-import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
@@ -20,7 +20,13 @@ if (cloud && (!uploadKey || uploadKey.length < 32 || !cloudKey || cloudKey.lengt
 if (cloud && uploadKey === cloudKey) throw new Error('Upload and playback secrets must differ.');
 const playbackKey = cloud ? cloudKey : randomBytes(32);
 const storage = cloud ? await (await import('./cloud-storage.mjs')).connectStorage(process.env) : null;
+const creatorDb = (await import('./db/d1.mjs')).createD1Client(process.env);
+const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
+const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
+  secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
+});
 const playbackSeconds = 3600;
+const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
 
 function playbackSignature(id, expires) {
   return createHmac('sha256', playbackKey).update(id + ':' + expires).digest('hex');
@@ -32,14 +38,19 @@ function playbackCookie(id) {
     + '; Max-Age=' + playbackSeconds + '; Path=/media/' + id + '; HttpOnly; SameSite=Strict' + (cloud ? '; Secure' : '');
 }
 
-function canPlay(req, id) {
+function playbackExpiry(req, id) {
   const cookie = (req.headers.cookie || '').split(';').map(value => value.trim())
     .find(value => value.startsWith('vidlooma_playback='));
   const match = /^vidlooma_playback=(\d{1,12})\.([a-f0-9]{64})$/.exec(cookie || '');
-  if (!match) return false;
+  if (!match) return 0;
   const expires = Number(match[1]);
-  if (expires <= Math.floor(Date.now() / 1000)) return false;
-  return timingSafeEqual(Buffer.from(match[2], 'hex'), Buffer.from(playbackSignature(id, expires), 'hex'));
+  if (expires <= Math.floor(Date.now() / 1000)) return 0;
+  const valid = timingSafeEqual(Buffer.from(match[2], 'hex'), Buffer.from(playbackSignature(id, expires), 'hex'));
+  return valid ? expires : 0;
+}
+
+function canPlay(req, id) {
+  return playbackExpiry(req, id) > 0;
 }
 
 const maxBytes = 100 * 1024 * 1024;
@@ -183,6 +194,39 @@ function startCreatorSession(req) {
 
 let converting = false;
 const convert = promisify(execFile);
+const derivePassword = promisify(scrypt);
+let activeUnlocks = 0;
+
+async function passwordDigest(password, salt) {
+  return (await derivePassword(password, salt, 32)).toString('hex');
+}
+
+async function unlockVideo(req, res, id) {
+  const encoded = req.headers['x-video-password'];
+  if (typeof encoded !== 'string' || encoded.length > 768) {
+    return respond(res, 400, { error: 'Enter a valid link password.' });
+  }
+  let password;
+  try { password = decodeURIComponent(encoded); } catch {
+    return respond(res, 400, { error: 'Enter a valid link password.' });
+  }
+  if (activeUnlocks >= 4) return respond(res, 429, { error: 'Try again shortly.' });
+  activeUnlocks++;
+  try {
+    const video = await videoInfo(id);
+    if (!video) return respond(res, 404, { error: 'Video unavailable.' });
+    if (Date.now() >= expirationTime(video)) return respond(res, 410, { error: 'Video expired.' });
+    const [salt, expected] = (video.passwordVerifier || '').split(':');
+    if (!/^[a-f0-9]{64}$/.test(expected || '') ||
+        !timingSafeEqual(Buffer.from(await passwordDigest(password, salt), 'hex'), Buffer.from(expected, 'hex'))) {
+      return respond(res, 403, { error: 'Incorrect link password.' });
+    }
+    res.setHeader('Set-Cookie', playbackCookie(id));
+    return respond(res, 200, { unlocked: true });
+  } finally {
+    activeUnlocks--;
+  }
+}
 
 async function upload(req, res) {
   const length = Number(req.headers['content-length']);
@@ -199,6 +243,16 @@ async function upload(req, res) {
       name = Array.from(decodeURIComponent(suppliedName).trim()).slice(0, 120).join('') || name;
     } catch {
       return respond(res, 400, { error: 'Invalid video name.' });
+    }
+  }
+  let password = '';
+  const protectedHeader = req.headers['x-video-password'];
+  if (protectedHeader !== undefined) {
+    try { password = decodeURIComponent(protectedHeader); } catch {
+      return respond(res, 400, { error: 'Invalid link password.' });
+    }
+    if (password.length < 8 || password.length > 64) {
+      return respond(res, 400, { error: 'Use 8 to 64 characters for the link password.' });
     }
   }
   converting = true;
@@ -226,10 +280,12 @@ async function upload(req, res) {
     if (size >= maxBytes || reserved + size > cap) {
       return respond(res, 507, { error: 'The converted video exceeds the upload or storage limit.' });
     }
-    if (storage) await storage.put(id, output, size, name, retentionDays);
+    const salt = password ? randomBytes(16).toString('hex') : '';
+    const passwordVerifier = password ? salt + ':' + await passwordDigest(password, salt) : undefined;
+    if (storage) await storage.put(id, output, size, name, retentionDays, passwordVerifier);
     else {
       const metadata = new URL(id + '.json', folder);
-      await writeFile(metadata, JSON.stringify({ name, retentionDays }), { flag: 'wx' });
+      await writeFile(metadata, JSON.stringify({ name, retentionDays, passwordVerifier }), { flag: 'wx' });
       try {
         await rename(output, new URL(id + '.mp4', folder));
       } catch (error) {
@@ -313,12 +369,15 @@ async function listVideos(offset) {
   indexed.sort((a, b) => b.uploadedAt - a.uploadedAt || a.id.localeCompare(b.id));
   const videos = (await Promise.all(indexed.slice(offset, offset + 20).map(async entry => {
     const details = storage ? await videoInfo(entry.id) : entry;
-    return details && { id: entry.id, ...details, expiresAt: expirationTime(details), views: await getViews(entry.id) };
+    if (!details) return null;
+    const { name, size, uploadedAt, passwordVerifier } = details;
+    return { id: entry.id, name, size, uploadedAt, passwordProtected: Boolean(passwordVerifier),
+      expiresAt: expirationTime(details), views: await getViews(entry.id) };
   }))).filter(Boolean);
   return { videos, total: indexed.length, used: reserved, cap, plan, retentionDays };
 }
 
-async function serveMedia(req, res, id) {
+async function serveMedia(req, res, id, accessExpiresAt) {
   const file = new URL(id + '.mp4', folder);
   const info = await videoInfo(id);
   if (!info) return respond(res, 404, { error: 'Video unavailable.' });
@@ -344,6 +403,13 @@ async function serveMedia(req, res, id) {
       return;
     }
     headers['Content-Range'] = 'bytes ' + start + '-' + end + '/' + size;
+  }
+  if (directPlayback && req.method === 'GET') {
+    const mediaExpiresAt = Math.floor(expirationTime(info) / 1000);
+    const expiresIn = Math.min(accessExpiresAt, mediaExpiresAt) - Math.ceil(Date.now() / 1000);
+    if (expiresIn < 1) return respond(res, 403, { error: 'Reopen the watch link to continue playing.' });
+    const location = await storage.playbackUrl(id, expiresIn);
+    return res.writeHead(307, { Location: location, 'Cache-Control': 'private, no-store' }).end();
   }
   headers['Content-Length'] = end - start + 1;
   const stream = req.method === 'HEAD' ? null : storage ? await storage.read(id, start, end) : createReadStream(file, { start, end });
@@ -396,6 +462,8 @@ async function cleanExpiredVideos() {
 }
 const adminVideoRoute = new RegExp('^/api/admin/videos/(' + idPattern + ')$');
 const viewRoute = new RegExp('^/media/(' + idPattern + ')/views$');
+const unlockRoute = new RegExp('^/media/(' + idPattern + ')/unlock$');
+const detailsRoute = new RegExp('^/media/(' + idPattern + ')/info$');
 const mediaRoute = new RegExp('^/media/(' + idPattern + ')$');
 const watchRoute = new RegExp('^/v/(' + idPattern + ')$');
 const server = createServer(async (req, res) => {
@@ -404,6 +472,10 @@ const server = createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
+    }
+    if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      return await creatorSite(req, res, path, searchParams);
     }
     const token = creatorToken(req);
     const signedIn = (creatorSessions.get(token) || 0) > Date.now();
@@ -438,6 +510,8 @@ const server = createServer(async (req, res) => {
       if ((uploadKey || googleEnabled) && !signedIn) return respond(res, 401, { error: 'Sign in to upload a video.' });
       return await upload(req, res);
     }
+    const unlock = unlockRoute.exec(path);
+    if (req.method === 'POST' && unlock) return await unlockVideo(req, res, unlock[1]);
     const view = viewRoute.exec(path);
     if (req.method === 'POST' && view) {
       const id = view[1];
@@ -454,31 +528,39 @@ const server = createServer(async (req, res) => {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     if (media && ['GET', 'HEAD'].includes(req.method)) {
-      if (!canPlay(req, media[1])) return respond(res, 403, { error: 'Open the watch link to play this video.' });
-      return await serveMedia(req, res, media[1]);
+      const accessExpiresAt = playbackExpiry(req, media[1]);
+      if (!accessExpiresAt) return respond(res, 403, { error: 'Open the watch link to play this video.' });
+      return await serveMedia(req, res, media[1], accessExpiresAt);
     }
-    if (req.method === 'GET' && path.startsWith('/api/watch/')) {
-      const match = watchRoute.exec(path.replace('/api/watch/', '/v/'));
+    const detailsMatch = detailsRoute.exec(path);
+    if (req.method === 'GET' && (detailsMatch || path.startsWith('/api/watch/'))) {
+      const match = detailsMatch || watchRoute.exec(path.replace('/api/watch/', '/v/'));
       if (!match) return respond(res, 404, { error: 'Video unavailable.' });
       const details = await videoInfo(match[1]);
       if (!details) return respond(res, 404, { error: 'Video unavailable.' });
       if (Date.now() >= expirationTime(details)) return respond(res, 410, { error: 'Video expired.' });
+      if (details.passwordVerifier && !canPlay(req, match[1])) {
+        return respond(res, 403, { passwordRequired: true });
+      }
       return respond(res, 200, { title: details.name || 'Shared video', size: details.size, uploadedAt: details.uploadedAt, views: await getViews(match[1]) });
     }
     const watch = watchRoute.exec(path);
-    if (req.method === 'GET' && (path === '/' || path === '/creator' || watch)) {
+    const sharedWatch = creatorSiteModule?.sharedWatchRoute.test(path);
+    const studio = creatorSite && path === '/studio';
+    if (req.method === 'GET' && (path === '/' || path === '/creator' || watch || sharedWatch || studio)) {
       if (watch) {
         const info = await videoInfo(watch[1]);
         if (info && Date.now() >= expirationTime(info)) {
           return res.writeHead(410, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }).end('Video expired.');
         }
+        if (info && !info.passwordVerifier) res.setHeader('Set-Cookie', playbackCookie(watch[1]));
       }
-      if (watch) res.setHeader('Set-Cookie', playbackCookie(watch[1]));
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && !watch
-        ? page.toString().replace(
+      const html = creatorSite ? page.toString().replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"') : page.toString();
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && path === '/creator'
+        ? html.replace(
           signedIn ? 'id="creator-logout" hidden' : googleEnabled ? 'id="creator-google" hidden' : 'id="creator-login" hidden',
           signedIn ? 'id="creator-logout"' : googleEnabled ? 'id="creator-google"' : 'id="creator-login"').replace('id="admin-videos" hidden', signedIn ? 'id="admin-videos"' : 'id="admin-videos" hidden').replace('id="form"', signedIn ? 'id="form"' : 'id="form" hidden')
-        : page);
+        : html);
       return;
     }
     respond(res, 404, { error: 'Page unavailable.' });

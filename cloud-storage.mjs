@@ -1,4 +1,5 @@
 import { S3Client, ListObjectsV2Command, HeadObjectCommand, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createReadStream } from 'node:fs';
 
 export async function connectStorage(env) {
@@ -59,9 +60,9 @@ export async function connectStorage(env) {
       }
       throw new Error('View count is temporarily busy.');
     },
-    async put(id, file, size, name, retentionDays) {
+    async put(id, file, size, name, retentionDays, passwordVerifier) {
       await client.send(new PutObjectCommand({
-        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays) },
+        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', CacheControl: 'private, no-store', Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays), ...(passwordVerifier ? { passwordverifier: passwordVerifier } : {}) },
       }));
     },
     async remove(id) {
@@ -70,10 +71,13 @@ export async function connectStorage(env) {
     async stat(id) {
       try {
         const result = await client.send(new HeadObjectCommand(target(id)));
-        return { size: result.ContentLength, uploadedAt: result.LastModified.getTime(), name: result.Metadata?.name ? decodeURIComponent(result.Metadata.name) : null, retentionDays: Number(result.Metadata?.retentiondays) };
+        return { size: result.ContentLength, uploadedAt: result.LastModified.getTime(), name: result.Metadata?.name ? decodeURIComponent(result.Metadata.name) : null, retentionDays: Number(result.Metadata?.retentiondays), passwordVerifier: result.Metadata?.passwordverifier };
       } catch (error) {
         if (error.$metadata?.httpStatusCode !== 404) throw error;
       }
+    },
+    playbackUrl(id, expiresIn) {
+      return getSignedUrl(client, new GetObjectCommand(target(id)), { expiresIn });
     },
     async read(id, start, end) {
       const result = await client.send(new GetObjectCommand({ ...target(id), Range: 'bytes=' + start + '-' + end }));

@@ -7,6 +7,7 @@ const { connectStorage } = await import('./cloud-storage.mjs');
 const storage = await connectStorage(process.env);
 const key = () => randomBytes(32).toString('hex');
 const uploadKey = key();
+const directPlayback = process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
 const clip = execFileSync('ffmpeg', [
   '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=160x90:r=24',
   '-t', '0.3', '-c:v', 'libvpx-vp9', '-f', 'webm', 'pipe:1',
@@ -35,10 +36,20 @@ try {
   const cookie = watch.headers.get('set-cookie').split(';')[0];
   const media = base + '/media/' + id;
   assert.equal((await fetch(media)).status, 403);
-  const result = await fetch(media, { headers: { Cookie: cookie, Range: 'bytes=0-31' } });
+  const range = 'bytes=0-31';
+  const mediaResponse = await fetch(media, { redirect: 'manual', headers: { Cookie: cookie, Range: range } });
+  let result = mediaResponse;
+  if (directPlayback) {
+    assert.equal(mediaResponse.status, 307);
+    const location = new URL(mediaResponse.headers.get('location'));
+    assert.ok(location.hostname.endsWith('.r2.cloudflarestorage.com'));
+    assert.equal(location.searchParams.get('X-Amz-Algorithm'), 'AWS4-HMAC-SHA256');
+    result = await fetch(location, { headers: { Range: range } });
+  }
   assert.equal(result.status, 206);
   assert.equal(Buffer.from(await result.arrayBuffer()).toString('ascii', 4, 8), 'ftyp');
-  console.log('PASS: FFmpeg conversion, R2 upload, share page and protected video range.');
+  console.log('PASS: FFmpeg conversion, R2 upload, share page and protected video range (' +
+    (directPlayback ? 'direct R2' : 'proxy') + ').');
 } finally {
   child.kill();
   if (id) await storage.remove(id);
