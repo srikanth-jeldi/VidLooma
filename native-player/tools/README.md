@@ -3,7 +3,7 @@
 This optional Windows tool runs Real-ESRGAN on the local GPU and saves an enhanced
 MP4. It requires Node.js 22, FFmpeg with the libx264 encoder, FFprobe, and a
 Vulkan-compatible GPU with current drivers. Keep FFmpeg and FFprobe on PATH.
-Extract [the official Real-ESRGAN package](https://github.com/xinntao/Real-ESRGAN-ncnn-vulkan/releases)
+Extract [the official Real-ESRGAN package](https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip)
 and keep the models folder beside its executable.
 
 From the repository root, run:
