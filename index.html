@@ -66,6 +66,18 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 #home .panel button,#watch-card button{justify-self:start;margin:0}
 .watch-meta,.ad-preview{color:#b8c5df;font-size:14px;margin:0}
 .ad-preview{padding:12px;border:1px dashed #61749b;border-radius:12px}
+#watch-android{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;margin-top:6px;border:1px solid #7669cb77;border-radius:16px;background:linear-gradient(115deg,#181e39,#261a42)}
+#watch-android h2{margin:0 0 4px;color:#f5f4ff;font-size:16px}
+#watch-android p{margin:0;color:#c3cce7;font-size:14px;line-height:1.5}
+#watch-android button{min-height:44px;background:#e2dbff;color:#231842}
+#watch-install-dialog{width:min(90vw,420px);border:1px solid #7669cb;border-radius:20px;padding:24px;color:#f5f4ff;background:#171c37}
+#watch-install-dialog::backdrop{background:#040716bf}
+#watch-install-dialog h2{margin:0;font-size:23px;line-height:1.2}
+#watch-install-dialog p{line-height:1.55}
+.watch-install-actions{display:flex;flex-wrap:wrap;gap:8px}
+.watch-install-actions button,.watch-install-actions a.action{min-height:44px;margin:0}
+.watch-install-actions button{border:1px solid #6e75a5;background:transparent;color:#f3f4ff}
+#watch-android button:focus-visible,.watch-install-actions :focus-visible{outline:2px solid #b4f2ff;outline-offset:3px}
 #playback-video-container{margin-top:12px}
 #creator-password{margin-top:10px}
 .google-signin{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;background:#fff;color:#1f1f1f;text-decoration:none;border:1px solid #747775;border-radius:22px;font-weight:600}
@@ -73,10 +85,8 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 @media(max-width:440px){header img{width:126px}.creator-entry{font-size:13px}}
 #demo-ad{width:min(90vw,420px);color:#eff5ff;background:#162238;border:1px solid #516184;border-radius:16px;padding:22px}
 #demo-ad::backdrop{background:#020714b9}
-#studio label { display: block; margin-bottom: 12px; }
-#studio input:not([type=checkbox]) { display: block; width: 100%; }
-#studio-videos li { margin-bottom: 10px; }
 </style>
+<!-- studio-style -->
 <header><a href="/"><img src="/vidlooma-white.png" alt="VidLooma" width="240" height="80"></a><a class="creator-entry" href="/creator">Creator sign-in</a></header>
 <main>
 <section id="home" hidden>
@@ -90,47 +100,86 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <p class="ad-preview" id="home-ad" hidden>Advertisement placement · Demo</p>
 </section>
 <section id="studio" hidden>
-<h1>Creator Studio</h1>
-<p id="studio-status" role="status"></p>
-<form class="panel" id="studio-login" hidden>
-<h2>Sign in</h2>
-<label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-<label>Password <input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
-<button type="submit">Sign in</button>
-</form>
-<form class="panel" id="studio-register" hidden>
-<h2>Create a creator account</h2>
-<label>Display name <input name="displayName" required maxlength="120" autocomplete="nickname"></label>
-<label>Channel name <input name="channelName" required maxlength="120"></label>
-<label>Email <input name="email" type="email" required maxlength="254" autocomplete="email"></label>
-<label>Password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
-<label>Creator invite code <input name="inviteCode" type="password" required maxlength="128" autocomplete="off"></label>
-<button type="submit">Create account</button>
-</form>
-<div id="studio-library" hidden>
-<p id="studio-channel"></p>
-<button type="button" id="studio-logout">Sign out</button>
-<form class="panel" id="studio-add">
-<h2>Share a hosted video</h2>
-<label>Video title <input name="title" required maxlength="240"></label>
-<label>Direct HTTPS video URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
-<label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share and play this video on VidLooma.</label>
-<button type="submit">Create share link</button>
-</form>
-<h2>Your video links</h2>
-<form class="panel" id="studio-new-folder">
-<h2>Create a folder</h2>
-<label>Folder name <input name="name" required maxlength="120"></label>
-<label>Parent folder <select id="studio-folder-parent" name="parentId"></select></label>
-<button type="submit">Create folder</button>
-</form>
-<label>Show video links in <select id="studio-folder-filter"></select></label>
-<button type="button" id="studio-folder-delete" hidden>Delete selected folder</button>
-<ul id="studio-videos"></ul>
-<button type="button" id="studio-videos-prev" hidden>Previous</button>
-<button type="button" id="studio-videos-next" hidden>Next</button>
+<div class="studio-auth" id="studio-auth">
+  <div class="studio-hero">
+    <img data-studio-src="/studio-hero.webp" width="1120" height="1400" alt="" fetchpriority="high">
+    <p class="studio-eyebrow">VidLooma Creator Studio</p>
+    <h1>Share your <span>videos.</span></h1>
+    <p>Create watch links and manage your video library in one place.</p>
+  </div>
+  <div class="studio-auth-card">
+    <nav class="studio-auth-switch" id="studio-auth-switch" aria-label="Creator account" hidden>
+      <a href="/studio" id="studio-show-login">Sign in</a>
+      <a href="/studio/register" id="studio-show-register">Create account</a>
+    </nav>
+    <p id="studio-auth-loading" role="status">Loading Creator Studio…</p>
+    <form class="studio-auth-form" id="studio-login" aria-labelledby="studio-login-title" hidden>
+      <h2 id="studio-login-title">Welcome back</h2>
+      <p class="studio-description">Sign in to manage your watch links.</p>
+      <div class="studio-form-fields">
+        <label>Email <input name="email" type="email" required maxlength="254" autocomplete="username" placeholder="you@example.com"></label>
+        <label>Password <input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+      </div>
+      <button class="studio-primary" type="submit">Sign in</button>
+    </form>
+    <form class="studio-auth-form" id="studio-register" aria-labelledby="studio-register-title" hidden>
+      <h2 id="studio-register-title">Create a creator account</h2>
+      <p class="studio-description">Have your creator invite code ready.</p>
+      <div class="studio-form-fields">
+        <div class="studio-form-pair">
+          <label>Display name <input name="displayName" required maxlength="120" autocomplete="nickname"></label>
+          <label>Channel name <input name="channelName" required maxlength="120"></label>
+        </div>
+        <label>Email <input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
+        <label>Password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"></label>
+        <label>Creator invite code <input name="inviteCode" type="password" required maxlength="128" autocomplete="off"></label>
+      </div>
+      <button class="studio-primary" type="submit">Create account</button>
+    </form>
+    <div id="studio-auth-status"><p id="studio-status" role="status"></p></div>
+    <p class="studio-legacy"><a href="/creator">Open legacy upload dashboard</a></p>
+  </div>
 </div>
-<p><a href="/creator">Open legacy upload dashboard</a></p>
+<div id="studio-library" hidden>
+  <div class="studio-library-header">
+    <div>
+      <p class="studio-eyebrow">Creator Studio</p>
+      <h1 id="studio-channel"></h1>
+      <p class="studio-description">Manage your watch links and folders.</p>
+    </div>
+    <button class="studio-secondary" type="button" id="studio-logout">Sign out</button>
+  </div>
+  <div id="studio-library-status"></div>
+  <div class="studio-library-grid">
+    <form class="panel studio-work-card" id="studio-add">
+      <h2>Share a hosted video</h2>
+      <div class="studio-form-fields">
+        <label>Video title <input name="title" required maxlength="240"></label>
+        <label>Direct HTTPS video URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
+        <label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share and play this video on VidLooma.</label>
+      </div>
+      <button class="studio-primary" type="submit">Create share link</button>
+    </form>
+    <section class="panel studio-work-card" aria-labelledby="studio-library-title">
+      <h2 id="studio-library-title">Your video links</h2>
+      <form class="studio-folders" id="studio-new-folder">
+        <label>Folder name <input name="name" required maxlength="120"></label>
+        <label>Parent folder <select id="studio-folder-parent" name="parentId"></select></label>
+        <button class="studio-secondary" type="submit">Create folder</button>
+      </form>
+      <div class="studio-library-filter">
+        <label>Show video links in <select id="studio-folder-filter"></select></label>
+        <button class="studio-secondary" type="button" id="studio-folder-delete" hidden>Delete selected folder</button>
+      </div>
+      <ul id="studio-videos"></ul>
+      <div class="studio-pagination">
+        <button class="studio-secondary" type="button" id="studio-videos-prev" hidden>Previous</button>
+        <button class="studio-secondary" type="button" id="studio-videos-next" hidden>Next</button>
+      </div>
+    </section>
+  </div>
+  <p class="studio-legacy"><a href="/creator">Open legacy upload dashboard</a></p>
+</div>
 </section>
 <section id="upload">
 <h1>Creator Studio</h1>
@@ -193,11 +242,27 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <button type="button" id="open-video" disabled>Play video</button>
 <button type="button" id="share-video" hidden>Share link</button>
 <p id="share-status" class="watch-meta" role="status"></p>
+<aside id="watch-android" aria-labelledby="watch-android-title" hidden>
+  <div>
+    <h2 id="watch-android-title">VidLooma for Android</h2>
+    <p id="watch-android-pending">Coming to Google Play. You can play this video here.</p>
+    <p id="watch-android-ready" hidden>Install the app from Google Play, then return to this link.</p>
+  </div>
+  <button type="button" id="watch-install" aria-haspopup="dialog" hidden>Get the app</button>
+</aside>
 <p class="ad-preview" id="watch-ad" hidden>Advertisement placement · Demo</p>
 </div>
 <div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
 <p id="playback-status" role="status"></p>
 </section>
+<dialog id="watch-install-dialog" aria-labelledby="watch-install-title" aria-describedby="watch-install-details">
+  <h2 id="watch-install-title">Open Google Play?</h2>
+  <p id="watch-install-details">You’ll leave this page to see VidLooma on Google Play.</p>
+  <form method="dialog" class="watch-install-actions">
+    <button type="submit" autofocus>Stay here</button>
+    <a class="action" href="https://play.google.com/store/apps/details?id=com.vidlooma.vidlooma" rel="noreferrer">Yes, open Google Play</a>
+  </form>
+</dialog>
 <dialog id="demo-ad">
   <h2>Advertisement preview</h2>
   <p id="demo-ad-time" role="status"></p>
@@ -226,9 +291,11 @@ async function previewAd() {
 }
 const onHome = path === '/';
 const onCreator = path === '/creator';
-const onStudio = path === '/studio';
+const onStudioRegister = path === '/studio/register';
+const onStudio = onStudioRegister || path === '/studio';
 const onExternalWatch = path.startsWith('/s/');
 const onWatch = onExternalWatch || path.startsWith('/v/');
+document.body.classList.toggle('studio-page', onStudio);
 find('studio').hidden = !onStudio;
 find('home').hidden = !onHome;
 find('upload').hidden = !onCreator;
@@ -392,6 +459,18 @@ if (onWatch) {
   addPlayerTools(video, find('playback-status'));
   const openVideo = find('open-video');
   const shareVideo = find('share-video');
+  const androidCallout = find('watch-android');
+  const onAndroid = !navigator.userAgent.includes('VidLoomaAndroid/') &&
+    (navigator.userAgentData?.platform === 'Android' || /\bAndroid\b/i.test(navigator.userAgent));
+  if (onAndroid && androidCallout.hasAttribute('data-play-ready')) {
+    const installButton = find('watch-install');
+    const installDialog = find('watch-install-dialog');
+    find('watch-android-pending').hidden = true;
+    find('watch-android-ready').hidden = false;
+    installButton.hidden = false;
+    installButton.addEventListener('click', () => installDialog.showModal());
+    installDialog.querySelector('a').addEventListener('click', () => installDialog.close());
+  }
   shareVideo.addEventListener('click', () => shareWatchLink(path, find('share-status')));
   const id = path.slice(3);
   const viewCount = find('view-count');
@@ -433,6 +512,7 @@ if (onWatch) {
     }
     shareVideo.hidden = false;
     openVideo.disabled = false;
+    androidCallout.hidden = !onAndroid;
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
   loadWatch();
   unlockForm.addEventListener('submit', async event => {
@@ -645,6 +725,23 @@ async function loadVideos(offset) {
 if (!find('admin-videos').hidden) loadVideos(0);
 if (onStudio) {
   const status = find('studio-status');
+  const auth = find('studio-auth');
+  const login = find('studio-login');
+  const register = find('studio-register');
+
+  function showAuthForm(registration) {
+    login.hidden = registration;
+    register.hidden = !registration;
+    const active = find(registration ? 'studio-show-register' : 'studio-show-login');
+    const inactive = find(registration ? 'studio-show-login' : 'studio-show-register');
+    active.setAttribute('aria-current', 'page');
+    inactive.removeAttribute('aria-current');
+  }
+
+  function showStudioError(error) {
+    status.dataset.error = '';
+    status.textContent = error.message;
+  }
 
   async function studioRequest(route, method = 'GET', data) {
     const headers = { 'X-VidLooma-Action': 'studio' };
@@ -710,7 +807,7 @@ if (onStudio) {
         status.textContent = 'Video link moved.';
       } catch (error) {
         select.value = video.folderId || '';
-        status.textContent = error.message;
+        showStudioError(error);
       } finally {
         select.disabled = false;
       }
@@ -758,7 +855,7 @@ if (onStudio) {
           await refreshLibrary();
           status.textContent = 'Link removed.';
         } catch (error) {
-          status.textContent = error.message;
+          showStudioError(error);
           remove.disabled = false;
         }
       });
@@ -769,9 +866,16 @@ if (onStudio) {
 
   async function refreshStudio() {
     const { session, registrationOpen } = await studioRequest('/session');
-    find('studio-login').hidden = Boolean(session);
-    find('studio-register').hidden = Boolean(session) || !registrationOpen;
+    find('studio-auth-loading').hidden = true;
+    find('studio-auth-switch').hidden = !registrationOpen;
+    auth.hidden = Boolean(session);
     find('studio-library').hidden = !session;
+    find(session ? 'studio-library-status' : 'studio-auth-status').append(status);
+    if (!session) {
+      const wantsRegistration = location.pathname === '/studio/register';
+      showAuthForm(registrationOpen && wantsRegistration);
+      if (!registrationOpen && wantsRegistration) showStudioError(new Error('Creator registration is currently closed.'));
+    }
     if (session) {
       find('studio-channel').textContent = session.channel?.displayName || session.creator.displayName;
       offset = 0;
@@ -786,6 +890,7 @@ if (onStudio) {
       event.preventDefault();
       const button = form.querySelector('button');
       button.disabled = true;
+      delete status.dataset.error;
       status.textContent = '';
       try {
         const data = Object.fromEntries(new FormData(form));
@@ -795,7 +900,7 @@ if (onStudio) {
         form.reset();
         await success(result);
       } catch (error) {
-        status.textContent = error.message;
+        showStudioError(error);
       } finally {
         button.disabled = false;
       }
@@ -803,7 +908,11 @@ if (onStudio) {
   }
 
   bindStudioForm('studio-login', '/login', refreshStudio);
-  bindStudioForm('studio-register', '/register', refreshStudio);
+  bindStudioForm('studio-register', '/register', async () => {
+    history.replaceState(null, '', '/studio');
+    document.title = 'Creator Studio · VidLooma';
+    await refreshStudio();
+  });
   bindStudioForm('studio-add', '/videos', async () => {
     offset = 0;
     filter.value = 'root';
@@ -820,15 +929,15 @@ if (onStudio) {
   filter.addEventListener('change', () => {
     offset = 0;
     deleteFolder.hidden = !filter.value || filter.value === 'root';
-    refreshLibrary().catch(error => { status.textContent = error.message; });
+    refreshLibrary().catch(error => { showStudioError(error); });
   });
   previous.addEventListener('click', () => {
     offset = Math.max(0, offset - 50);
-    refreshLibrary().catch(error => { status.textContent = error.message; });
+    refreshLibrary().catch(error => { showStudioError(error); });
   });
   next.addEventListener('click', () => {
     offset += 50;
-    refreshLibrary().catch(error => { status.textContent = error.message; });
+    refreshLibrary().catch(error => { showStudioError(error); });
   });
   deleteFolder.addEventListener('click', async () => {
     if (!window.confirm('Delete this empty folder?')) return;
@@ -840,7 +949,7 @@ if (onStudio) {
       await refreshLibrary();
       status.textContent = 'Folder deleted.';
     } catch (error) {
-      status.textContent = error.message;
+      showStudioError(error);
     } finally {
       deleteFolder.disabled = false;
     }
@@ -853,10 +962,14 @@ if (onStudio) {
       find('studio-videos').replaceChildren();
       await refreshStudio();
     } catch (error) {
-      status.textContent = error.message;
+      showStudioError(error);
     }
   });
-  refreshStudio().catch(error => { status.textContent = error.message; });
+  refreshStudio().catch(error => {
+    find('studio-auth-loading').hidden = true;
+    showAuthForm(false);
+    showStudioError(error);
+  });
 }
 </script>
 </html>

@@ -11,6 +11,8 @@ const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
 const page = await readFile(new URL('./index.html', import.meta.url));
 const logo = await readFile(new URL('./vidlooma-white.png', import.meta.url));
+const studioCss = await readFile(new URL('./studio.css', import.meta.url));
+const studioHero = await readFile(new URL('./studio-hero.webp', import.meta.url));
 const cloud = process.env.VIDLOOMA_CLOUD === '1';
 const uploadKey = process.env.VIDLOOMA_UPLOAD_KEY;
 const cloudKey = process.env.VIDLOOMA_PLAYBACK_KEY;
@@ -27,6 +29,7 @@ const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
 });
 const playbackSeconds = 3600;
 const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
+const androidPlayReady = process.env.VIDLOOMA_ANDROID_PLAY_READY === '1';
 
 function playbackSignature(id, expires) {
   return createHmac('sha256', playbackKey).update(id + ':' + expires).digest('hex');
@@ -473,6 +476,12 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
     }
+    if (req.method === 'GET' && (path === '/studio.css' || path === '/studio-hero.webp')) {
+      const isCss = path === '/studio.css';
+      const type = isCss ? 'text/css; charset=utf-8' : 'image/webp';
+      return res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' })
+        .end(isCss ? studioCss : studioHero);
+    }
     if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
       res.setHeader('Referrer-Policy', 'no-referrer');
       return await creatorSite(req, res, path, searchParams);
@@ -546,7 +555,7 @@ const server = createServer(async (req, res) => {
     }
     const watch = watchRoute.exec(path);
     const sharedWatch = creatorSiteModule?.sharedWatchRoute.test(path);
-    const studio = creatorSite && path === '/studio';
+    const studio = creatorSite && (path === '/studio' || path === '/studio/register');
     if (req.method === 'GET' && (path === '/' || path === '/creator' || watch || sharedWatch || studio)) {
       if (watch) {
         const info = await videoInfo(watch[1]);
@@ -555,7 +564,19 @@ const server = createServer(async (req, res) => {
         }
         if (info && !info.passwordVerifier) res.setHeader('Set-Cookie', playbackCookie(watch[1]));
       }
-      const html = creatorSite ? page.toString().replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"') : page.toString();
+      let html = page.toString();
+      if (studio) {
+        const title = path === '/studio/register' ? 'Create a creator account' : 'Creator Studio';
+        html = html.replace('<title>VidLooma</title>', '<title>' + title + ' · VidLooma</title>')
+          .replace('<!-- studio-style -->', '<link rel="stylesheet" href="/studio.css">')
+          .replace('data-studio-src=', 'src=')
+          .replace('class="creator-entry" href="/creator">Creator sign-in', 'class="creator-entry" href="/">Viewer home');
+      } else if (creatorSite) {
+        html = html.replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"');
+      }
+      if (androidPlayReady && (watch || sharedWatch)) {
+        html = html.replace('id="watch-android"', 'id="watch-android" data-play-ready');
+      }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && path === '/creator'
         ? html.replace(
           signedIn ? 'id="creator-logout" hidden' : googleEnabled ? 'id="creator-google" hidden' : 'id="creator-login" hidden',
