@@ -2,11 +2,13 @@ package com.vidlooma.vidlooma
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.CookieManager
@@ -37,7 +39,13 @@ class WatchVideoActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val url = intent.getStringExtra(WATCH_URL)
+        val url = when {
+            intent.action == Intent.ACTION_VIEW -> intent.dataString
+                ?.takeIf { it.startsWith(APP_WATCH_ORIGIN) }
+                ?.replaceFirst(APP_WATCH_ORIGIN, WEB_WATCH_ORIGIN)
+            intent.component?.className == "$packageName.SharedVideoLink" -> null
+            else -> intent.getStringExtra(WATCH_URL)
+        }
         if (url == null || !isWatchUrl(url)) {
             finish()
             return
@@ -67,7 +75,13 @@ class WatchVideoActivity : Activity() {
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
             }
         }
-        loadWatch()
+        frame.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                frame.viewTreeObserver.removeOnPreDrawListener(this)
+                frame.post { if (!isFinishing && !isDestroyed) loadWatch() }
+                return true
+            }
+        })
     }
 
     private fun centered() = FrameLayout.LayoutParams(
@@ -87,6 +101,10 @@ class WatchVideoActivity : Activity() {
         error.visibility = View.GONE
         loading.visibility = View.VISIBLE
         val player = try {
+            if (Build.VERSION.SDK_INT >= 28 && !webViewConfigured) {
+                WebView.setDataDirectorySuffix("vidlooma_watch")
+                webViewConfigured = true
+            }
             WebView(this)
         } catch (_: RuntimeException) {
             showError()
@@ -207,6 +225,9 @@ class WatchVideoActivity : Activity() {
     }
 
     companion object {
+        private const val APP_WATCH_ORIGIN = "vidlooma://watch"
+        private const val WEB_WATCH_ORIGIN = "https://vidlooma.onrender.com"
+        private var webViewConfigured = false
         const val WATCH_URL = "com.vidlooma.vidlooma.WATCH_URL"
         private val BACKGROUND = Color.rgb(11, 16, 32)
         private val WATCH_LINK = Regex("""https://vidlooma\.onrender\.com/[sv]/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}""")
