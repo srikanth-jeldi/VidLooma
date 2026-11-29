@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_loading">Loading shared video</string>
+    <string name="watch_network_error">Couldn’t load this watch page. Check your connection and try again.</string>
+    <string name="watch_retry">Try again</string>
+</resources>

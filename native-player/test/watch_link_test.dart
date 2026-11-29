@@ -41,7 +41,7 @@ void main() {
     expect(parseWatchLink('https://$host/s/$id', appLink: true), isNull);
   });
 
-  testWidgets('hands off to the browser only after a user tap', (tester) async {
+  testWidgets('opens a shared video only after a user tap', (tester) async {
     final channel = tester.binding.defaultBinaryMessenger;
     final calls = <MethodCall>[];
     channel.setMockMethodCallHandler(const MethodChannel('vidlooma/watch'), (
@@ -53,7 +53,7 @@ void main() {
     final link = Uri.parse('https://$host/s/$id');
     await tester.pumpWidget(MaterialApp(home: WatchLinkScreen(link: link)));
     expect(calls, isEmpty);
-    await tester.tap(find.text('Open in browser'));
+    await tester.tap(find.text('Open video'));
     await tester.pumpAndSettle();
     expect(calls, hasLength(1));
     expect(calls.single.method, 'open');

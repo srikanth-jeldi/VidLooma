@@ -22,7 +22,7 @@ Uri? parseWatchLink(String input, {bool appLink = false}) {
   return Uri.https(_watchHost, uri.path);
 }
 
-Future<void> openWatchLinkInBrowser(Uri link) {
+Future<void> openWatchLink(Uri link) {
   return _watchChannel.invokeMethod<void>('open', {'uri': link.toString()});
 }
 
@@ -41,12 +41,12 @@ class _WatchLinkScreenState extends State<WatchLinkScreen> {
   Future<void> _open() async {
     setState(() => _opening = true);
     try {
-      await openWatchLinkInBrowser(widget.link);
+      await openWatchLink(widget.link);
     } on PlatformException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error.message ?? 'Could not open your browser.'),
+          content: Text(error.message ?? 'Could not open this video.'),
         ),
       );
     } finally {
@@ -64,12 +64,12 @@ class _WatchLinkScreenState extends State<WatchLinkScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Open this VidLooma video in your browser.'),
+              const Text('Play this shared VidLooma video.'),
               const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: _opening ? null : _open,
-                icon: const Icon(Icons.open_in_new),
-                label: const Text('Open in browser'),
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Open video'),
               ),
             ],
           ),

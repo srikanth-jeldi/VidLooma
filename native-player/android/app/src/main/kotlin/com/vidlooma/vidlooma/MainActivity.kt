@@ -33,7 +33,6 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        val watchUrl = Regex("""https://vidlooma\.onrender\.com/[sv]/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}""")
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vidlooma/watch")
             .setMethodCallHandler { call, result ->
                 if (call.method != "open") {
@@ -41,16 +40,13 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 val raw = call.argument<String>("uri")
-                if (raw == null || !watchUrl.matches(raw)) {
+                if (raw == null || !WatchVideoActivity.isWatchUrl(raw)) {
                     result.error("link", "Enter a valid VidLooma watch link.", null)
                     return@setMethodCallHandler
                 }
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
-                    result.success(null)
-                } catch (_: android.content.ActivityNotFoundException) {
-                    result.error("browser", "No browser could open the watch link.", null)
-                }
+                startActivity(Intent(this, WatchVideoActivity::class.java)
+                    .putExtra(WatchVideoActivity.WATCH_URL, raw))
+                result.success(null)
             }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vidlooma/editor")

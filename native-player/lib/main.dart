@@ -110,7 +110,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
       return;
     }
     try {
-      await openWatchLinkInBrowser(link);
+      await openWatchLink(link);
     } on PlatformException catch (error) {
       _showError(error.message ?? 'Could not open the watch link.');
     }
@@ -970,7 +970,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                                   prefixIcon: const Icon(Icons.link),
                                   border: const OutlineInputBorder(),
                                   suffixIcon: IconButton(
-                                    tooltip: 'Open shared video in browser',
+                                    tooltip: 'Open shared video',
                                     onPressed: _openWatchLink,
                                     icon: const Icon(Icons.arrow_forward),
                                   ),
