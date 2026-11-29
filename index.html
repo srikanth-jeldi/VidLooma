@@ -80,6 +80,37 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 .watch-install-actions button,.watch-install-actions a.action{min-height:44px;margin:0}
 .watch-install-actions button{border:1px solid #6e75a5;background:transparent;color:#f3f4ff}
 #watch-android :focus-visible,.watch-install-actions :focus-visible{outline:2px solid #b4f2ff;outline-offset:3px}
+.watch-page { background: radial-gradient(ellipse at 10% -5%, #2a1d43, transparent 55%), #0c101e; color-scheme: dark; }
+.watch-page > header, .watch-page > main { max-width: 1000px; }
+#player #watch-card {
+  gap: 18px; margin-top: 12px; padding: clamp(18px, 5vw, 36px); border: 1px solid #4a3e67;
+  border-radius: clamp(18px, 4vw, 28px); background: linear-gradient(135deg, #211832, #151b32 74%, #13283b);
+  box-shadow: 0 18px 48px #05061388;
+}
+.watch-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(13px, 4vw, 24px); }
+.watch-mark { display: grid; place-items: center; width: clamp(46px, 10vw, 84px); aspect-ratio: 1; border: 1px solid #9079c5; border-radius: clamp(12px, 2vw, 22px);
+  background: linear-gradient(155deg, #634494, #302851 63%, #1c5670); box-shadow: inset 0 0 20px #cfb8ff30; }
+.watch-mark::before { content: ""; width: 0; height: 0; margin-left: 4%; border-block: clamp(8px, 1.7vw, 14px) solid transparent; border-left: clamp(13px, 2.7vw, 22px) solid #f3eaff; }
+#player #watch-title { margin: 0; letter-spacing: -.045em; font-size: clamp(1.45rem, 5vw, 3.1rem); line-height: 1.13; }
+.watch-details { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
+#watch-creator { margin: 0; color: #dbe3ff; font-size: .92rem; overflow-wrap: anywhere; }
+#watch-creator span { color: #e7cbff; font-weight: 700; }
+#watch-card .watch-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+#watch-card .watch-actions button { min-height: 44px; border: 1px solid transparent; }
+#watch-card #open-video { background: linear-gradient(110deg, #e0c6ff, #b3b4ff 61%, #a8e5f5); color: #231b3b; }
+#watch-card #share-video { background: #222947; border-color: #5b5a7d; color: #ece9ff; }
+#watch-card :is(button, a, input):focus-visible { outline: 2px solid #d9bdff; outline-offset: 3px; }
+#watch-card #share-status:empty { display: none; }
+#watch-card #unlock-video { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+#watch-card #unlock-video label { flex-basis: 100%; margin-bottom: -4px; }
+#watch-card #watch-password { margin: 0; padding: 11px 12px; border: 1px solid #6b6283; border-radius: 10px; background: #121529; font: 1rem system-ui; }
+#watch-card #unlock-status { flex-basis: 100%; margin: 0; }
+#watch-card #unlock-status:empty { display: none; }
+#watch-card #watch-android { margin-top: 0; }
+.watch-inline-ad { margin: 14px 0 0; padding: 14px 16px; border: 1px solid #665685; border-radius: 14px; background: #201b34; }
+.watch-inline-ad strong { color: #e5d3ff; font-size: .8rem; }
+.watch-inline-ad p { margin: 4px 0 0; font-size: .9rem; }
+@media (max-width: 420px) { .watch-page > main { padding-inline: 12px; } #player #watch-card { gap: 14px; }}
 #playback-video-container{margin-top:12px}
 #creator-password{margin-top:10px}
 .google-signin{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;background:#fff;color:#1f1f1f;text-decoration:none;border:1px solid #747775;border-radius:22px;font-weight:600}
@@ -161,6 +192,28 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
         <label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share and play this video on VidLooma.</label>
       </div>
       <button class="studio-primary" type="submit">Create share link</button>
+      <aside class="studio-test-ad" id="studio-link-preview" aria-labelledby="studio-preview-title" hidden>
+        <div class="studio-test-ad-content">
+          <span class="studio-test-ad-label">Test ad</span>
+          <h3 id="studio-preview-title">Link creation preview</h3>
+        </div>
+        <p id="studio-preview-time" aria-hidden="true"></p>
+        <button class="studio-secondary" type="button" id="studio-skip-preview">Skip preview</button>
+      </aside>
+      <section class="studio-link-result" id="studio-link-result" aria-labelledby="studio-result-title" hidden>
+        <h3 id="studio-result-title">Your share link is ready</h3>
+        <label for="studio-result-url">Watch link</label>
+        <input id="studio-result-url" type="url" readonly>
+        <div class="studio-link-actions">
+          <button class="studio-secondary" type="button" id="studio-result-copy">Copy link</button>
+          <a id="studio-result-open">Open watch page</a>
+        </div>
+        <p id="studio-result-feedback" role="status"></p>
+        <aside class="studio-test-ad studio-test-ad-inline" id="studio-result-ad" aria-label="Test ad preview" hidden>
+          <span class="studio-test-ad-label">Test ad</span>
+          <p>Inline advertisement preview</p>
+        </aside>
+      </section>
     </form>
     <section class="panel studio-work-card" aria-labelledby="studio-library-title">
       <h2 id="studio-library-title">Your video links</h2>
@@ -232,17 +285,27 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </section>
 <section id="player" hidden>
 <div class="panel" id="watch-card">
-<h1 id="watch-title">Shared video</h1>
-<p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
-<p class="watch-meta" id="view-count" hidden></p>
+<div class="watch-summary">
+  <div class="watch-mark" aria-hidden="true"></div>
+  <div>
+    <h1 id="watch-title">Shared video</h1>
+    <div class="watch-details">
+      <p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
+      <p class="watch-meta" id="view-count" hidden></p>
+    </div>
+  </div>
+</div>
+<p id="watch-creator" hidden>Shared by <span></span></p>
 <form id="unlock-video" hidden>
 <label for="watch-password">Link password</label>
 <input id="watch-password" type="password" required maxlength="64" autocomplete="current-password">
 <button type="submit">Unlock video</button>
 <p id="unlock-status" role="status"></p>
 </form>
-<button type="button" id="open-video" disabled>Play video</button>
-<button type="button" id="share-video" hidden>Share link</button>
+<div class="watch-actions">
+  <button type="button" id="open-video" disabled>Play video</button>
+  <button type="button" id="share-video" hidden>Share link</button>
+</div>
 <p id="share-status" class="watch-meta" role="status"></p>
 <aside id="watch-android" aria-labelledby="watch-android-title" hidden>
   <div>
@@ -255,8 +318,11 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
     <button type="button" id="watch-install" aria-haspopup="dialog">Get the app</button>
   </div>
 </aside>
-<p class="ad-preview" id="watch-ad" hidden>Advertisement placement · Demo</p>
 </div>
+<aside class="watch-inline-ad" id="watch-ad" hidden aria-label="Advertisement preview">
+  <strong>Advertisement · Demo</strong>
+  <p>Preview of an inline ad on a VidLooma watch link.</p>
+</aside>
 <div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
 <p id="playback-status" role="status"></p>
 </section>
@@ -301,6 +367,7 @@ const onStudio = onStudioRegister || path === '/studio';
 const onExternalWatch = path.startsWith('/s/');
 const onWatch = onExternalWatch || path.startsWith('/v/');
 document.body.classList.toggle('studio-page', onStudio);
+document.body.classList.toggle('watch-page', onWatch);
 find('studio').hidden = !onStudio;
 find('home').hidden = !onHome;
 find('upload').hidden = !onCreator;
@@ -308,7 +375,6 @@ if (!onCreator) find('admin-videos').hidden = true;
 if (onCreator || onStudio) find('local-player').hidden = true;
 if (adPreview) {
   find('home-ad').hidden = false;
-  find('watch-ad').hidden = false;
 }
 find('paste-link').addEventListener('submit', event => {
   event.preventDefault();
@@ -511,7 +577,12 @@ if (onWatch) {
     find('watch-title').textContent = details.title;
     if (onExternalWatch) {
       playbackUrl = details.sourceUrl;
-      find('watch-meta').textContent = 'Creator-hosted video';
+      const creator = find('watch-creator');
+      creator.hidden = !details.channelName;
+      creator.querySelector('span').textContent = details.channelName || '';
+      find('watch-meta').textContent = details.createdAt
+        ? 'Added ' + new Date(details.createdAt).toLocaleDateString()
+        : 'Creator-hosted video';
     } else {
       find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
         + new Date(details.uploadedAt).toLocaleDateString();
@@ -519,6 +590,7 @@ if (onWatch) {
     }
     shareVideo.hidden = false;
     openVideo.disabled = false;
+    find('watch-ad').hidden = !adPreview;
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
   loadWatch();
   unlockForm.addEventListener('submit', async event => {
@@ -734,6 +806,14 @@ if (onStudio) {
   const auth = find('studio-auth');
   const login = find('studio-login');
   const register = find('studio-register');
+  if (adPreview) {
+    for (const id of ['studio-show-login', 'studio-show-register']) {
+      const link = find(id);
+      const url = new URL(link.href);
+      url.searchParams.set('preview-ads', '1');
+      link.href = url;
+    }
+  }
 
   function showAuthForm(registration) {
     login.hidden = registration;
@@ -759,6 +839,57 @@ if (onStudio) {
     if (!response.ok) throw new Error(result.error || 'Could not complete the request.');
     return result;
   }
+
+  let studioSessionRevision = 0;
+  let activeLinkPreview;
+  const linkResult = find('studio-link-result');
+  const linkResultUrl = find('studio-result-url');
+  const linkResultFeedback = find('studio-result-feedback');
+  const linkPreview = find('studio-link-preview');
+
+  function clearLinkResult() {
+    linkResult.hidden = true;
+    linkResultUrl.value = '';
+    find('studio-result-open').removeAttribute('href');
+    find('studio-result-ad').hidden = true;
+    linkResultFeedback.textContent = '';
+  }
+
+  function beginLinkPreview() {
+    if (!adPreview) return;
+    const countdown = find('studio-preview-time');
+    const deadline = performance.now() + 10000;
+    let resolve;
+    const done = new Promise(complete => { resolve = complete; });
+    let timer = setInterval(update, 250);
+    function finish() {
+      if (timer === undefined) return;
+      clearInterval(timer);
+      timer = undefined;
+      linkPreview.hidden = true;
+      resolve();
+    }
+    function update() {
+      const seconds = Math.ceil((deadline - performance.now()) / 1000);
+      if (seconds <= 0) finish();
+      else countdown.textContent = seconds + ' s remaining';
+    }
+    linkPreview.hidden = false;
+    update();
+    return { done, finish };
+  }
+
+  find('studio-skip-preview').addEventListener('click', () => activeLinkPreview?.finish());
+  find('studio-result-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(linkResultUrl.value);
+      linkResultFeedback.textContent = 'Link copied.';
+    } catch {
+      linkResultUrl.focus();
+      linkResultUrl.select();
+      linkResultFeedback.textContent = 'Copy the selected watch link.';
+    }
+  });
 
   let folderList = [];
   let offset = 0;
@@ -895,19 +1026,31 @@ if (onStudio) {
     form.addEventListener('submit', async event => {
       event.preventDefault();
       const button = form.querySelector('button');
+      if (button.disabled) return;
       button.disabled = true;
       delete status.dataset.error;
       status.textContent = '';
+      const activeRevision = studioSessionRevision;
+      let preview;
       try {
         const data = Object.fromEntries(new FormData(form));
-        if (route === '/videos') data.playbackPermission = form.elements.playbackPermission.checked;
+        if (route === '/videos') {
+          clearLinkResult();
+          data.playbackPermission = form.elements.playbackPermission.checked;
+          status.textContent = 'Creating your share link…';
+          preview = activeLinkPreview = beginLinkPreview();
+        }
         if (route === '/folders') data.parentId = data.parentId || null;
         const result = await studioRequest(route, 'POST', data);
+        if (preview) await preview.done;
+        if (activeRevision !== studioSessionRevision) return;
         form.reset();
         await success(result);
       } catch (error) {
-        showStudioError(error);
+        if (activeRevision === studioSessionRevision) showStudioError(error);
       } finally {
+        preview?.finish();
+        if (activeLinkPreview === preview) activeLinkPreview = undefined;
         button.disabled = false;
       }
     });
@@ -915,16 +1058,25 @@ if (onStudio) {
 
   bindStudioForm('studio-login', '/login', refreshStudio);
   bindStudioForm('studio-register', '/register', async () => {
-    history.replaceState(null, '', '/studio');
+    history.replaceState(null, '', adPreview ? '/studio?preview-ads=1' : '/studio');
     document.title = 'Creator Studio · VidLooma';
     await refreshStudio();
   });
-  bindStudioForm('studio-add', '/videos', async () => {
+  bindStudioForm('studio-add', '/videos', async video => {
+    const route = '/s/' + encodeURIComponent(video.id);
+    linkResultUrl.value = new URL(route, location.origin).href;
+    find('studio-result-open').href = route + (adPreview ? '?preview-ads=1' : '');
+    find('studio-result-ad').hidden = !adPreview;
+    linkResult.hidden = false;
     offset = 0;
     filter.value = 'root';
     deleteFolder.hidden = true;
-    await refreshLibrary();
     status.textContent = 'Video link created.';
+    try {
+      await refreshLibrary();
+    } catch {
+      showStudioError(new Error('Link created. Could not refresh your library.'));
+    }
   });
   bindStudioForm('studio-new-folder', '/folders', async folder => {
     offset = 0;
@@ -963,6 +1115,9 @@ if (onStudio) {
   find('studio-logout').addEventListener('click', async () => {
     try {
       await studioRequest('/logout', 'POST');
+      studioSessionRevision++;
+      activeLinkPreview?.finish();
+      clearLinkResult();
       status.textContent = 'Signed out.';
       listRevision++;
       find('studio-videos').replaceChildren();

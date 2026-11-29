@@ -81,8 +81,9 @@ export function createExternalMedia(db) {
 
     async publicExternalMedia(mediaId) {
       const [media] = await db.query(`
-        SELECT ${fields}
+        SELECT ${fields}, channel.display_name AS channelName
         FROM media_items AS m
+        JOIN channels AS channel ON channel.id = m.channel_id
         WHERE m.id = ? AND m.source_kind = 'external' AND m.status = 'ready'
           AND (m.expires_at_ms IS NULL OR m.expires_at_ms > ?)
       `, [mediaId, Date.now()]);

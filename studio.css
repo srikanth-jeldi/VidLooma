@@ -105,6 +105,24 @@ body.studio-page {
   border-color: var(--studio-border); border-radius: 20px; background: #171729;
 }
 #studio .studio-work-card h2 { font-size: 1.35rem; margin-bottom: 16px; }
+.studio-test-ad, .studio-link-result {
+  margin-top: 18px; padding: 14px; border: 1px solid #594a80; border-radius: 13px;
+}
+.studio-test-ad {
+  display: grid; gap: 10px; justify-items: start; background: linear-gradient(115deg, #272047, #182d4a);
+}
+.studio-test-ad-content { display: grid; gap: 7px; justify-items: start; }
+.studio-test-ad-label {
+  display: inline-block; padding: 3px 8px; border-radius: 6px;
+  background: #ede0ff; color: #272040; font-size: .72rem; font-weight: 750;
+}
+#studio .studio-test-ad h3, #studio .studio-link-result h3 { margin: 0; font-size: 1rem; color: #f7f2ff; }
+#studio .studio-test-ad p { margin: 0; color: #e2dbf3; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.studio-test-ad-inline { display: flex; flex-wrap: wrap; align-items: center; }
+.studio-link-result { background: #121225; }
+#studio .studio-link-result label { margin-top: 12px; }
+.studio-link-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; }
+#studio-result-feedback:not(:empty) { margin-top: 8px; font-size: .875rem; }
 #studio .studio-checkbox { display: flex; align-items: flex-start; gap: 9px; line-height: 1.5; }
 #studio .studio-checkbox input { margin: 4px 0 0; accent-color: #b99aff; flex: none; }
 #studio .studio-secondary, #studio-videos button {
