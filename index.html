@@ -616,7 +616,8 @@ if (onWatch) {
     openVideo.disabled = true;
     await previewAd();
     find('playback-video-container').hidden = false;
-    openVideo.hidden = true;
+    openVideo.parentElement.hidden = true;
+    find('share-status').textContent = '';
     video.src = playbackUrl;
     video.play().catch(() => { find('playback-status').textContent = 'Tap play to start the video.'; });
   });
