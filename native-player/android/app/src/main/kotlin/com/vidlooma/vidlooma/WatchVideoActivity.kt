@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
-import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.webkit.CookieManager
@@ -26,6 +25,9 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewStartUpConfig
+import java.util.concurrent.Executors
 
 class WatchVideoActivity : Activity() {
     private lateinit var frame: FrameLayout
@@ -36,6 +38,7 @@ class WatchVideoActivity : Activity() {
     private var fullscreen: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var backCallback: OnBackInvokedCallback? = null
+    private var opening = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -64,7 +67,7 @@ class WatchVideoActivity : Activity() {
             })
             addView(Button(context).apply {
                 setText(R.string.watch_retry)
-                setOnClickListener { loadWatch() }
+                setOnClickListener { startWatch() }
             })
         }
         frame.addView(loading, centered())
@@ -75,13 +78,39 @@ class WatchVideoActivity : Activity() {
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
             }
         }
-        frame.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-            override fun onPreDraw(): Boolean {
-                frame.viewTreeObserver.removeOnPreDrawListener(this)
-                frame.post { if (!isFinishing && !isDestroyed) loadWatch() }
-                return true
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || !::frame.isInitialized || opening || webView != null) return
+        opening = true
+        // Allow Android to deliver window focus before initializing the WebView provider.
+        frame.postDelayed({
+            opening = false
+            if (hasWindowFocus() && !isFinishing && !isDestroyed) startWatch()
+        }, 250L)
+    }
+
+    @androidx.annotation.OptIn(WebViewCompat.ExperimentalAsyncStartUp::class)
+    private fun startWatch() {
+        if (opening) return
+        opening = true
+        error.visibility = View.GONE
+        loading.visibility = View.VISIBLE
+        try {
+            if (Build.VERSION.SDK_INT >= 28 && !webViewConfigured) {
+                WebView.setDataDirectorySuffix("vidlooma_watch")
+                webViewConfigured = true
             }
-        })
+            val config = WebViewStartUpConfig.Builder(webViewStartupExecutor).build()
+            WebViewCompat.startUpWebView(applicationContext, config) {
+                opening = false
+                if (!isFinishing && !isDestroyed) loadWatch()
+            }
+        } catch (_: RuntimeException) {
+            opening = false
+            showError()
+        }
     }
 
     private fun centered() = FrameLayout.LayoutParams(
@@ -101,10 +130,6 @@ class WatchVideoActivity : Activity() {
         error.visibility = View.GONE
         loading.visibility = View.VISIBLE
         val player = try {
-            if (Build.VERSION.SDK_INT >= 28 && !webViewConfigured) {
-                WebView.setDataDirectorySuffix("vidlooma_watch")
-                webViewConfigured = true
-            }
             WebView(this)
         } catch (_: RuntimeException) {
             showError()
@@ -228,6 +253,7 @@ class WatchVideoActivity : Activity() {
         private const val APP_WATCH_ORIGIN = "vidlooma://watch"
         private const val WEB_WATCH_ORIGIN = "https://vidlooma.onrender.com"
         private var webViewConfigured = false
+        private val webViewStartupExecutor by lazy { Executors.newSingleThreadExecutor() }
         const val WATCH_URL = "com.vidlooma.vidlooma.WATCH_URL"
         private val BACKGROUND = Color.rgb(11, 16, 32)
         private val WATCH_LINK = Regex("""https://vidlooma\.onrender\.com/[sv]/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}""")

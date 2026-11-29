@@ -3,12 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'ai_export.dart';
+import 'mobile_video_home.dart';
 import 'watch_link.dart';
 
 void main() {
@@ -101,18 +103,23 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late final StreamSubscription<String> _errors;
   List<PlatformFile> _files = [];
   bool _picking = false;
+  bool _openingWatchLink = false;
   final _watchLink = TextEditingController();
 
   Future<void> _openWatchLink() async {
+    if (_openingWatchLink) return;
     final link = parseWatchLink(_watchLink.text);
     if (link == null) {
       _showError('Enter a valid VidLooma watch link.');
       return;
     }
+    setState(() => _openingWatchLink = true);
     try {
       await openWatchLink(link);
     } on PlatformException catch (error) {
       _showError(error.message ?? 'Could not open the watch link.');
+    } finally {
+      if (mounted) setState(() => _openingWatchLink = false);
     }
   }
 
@@ -936,51 +943,45 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Expanded(
           child: SafeArea(
             child: _files.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(24),
-                          child: Image.asset('assets/logo.png', width: 104),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          'Open a video',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 16),
-                        FilledButton.icon(
-                          onPressed: _picking ? null : _openFiles,
-                          icon: const Icon(Icons.folder_open),
-                          label: const Text('Choose files'),
-                        ),
-                        if (Platform.isAndroid || Platform.isIOS)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 480),
-                              child: TextField(
-                                controller: _watchLink,
-                                keyboardType: TextInputType.url,
-                                textInputAction: TextInputAction.go,
-                                onSubmitted: (_) => _openWatchLink(),
-                                decoration: InputDecoration(
-                                  labelText: 'Paste a VidLooma link',
-                                  prefixIcon: const Icon(Icons.link),
-                                  border: const OutlineInputBorder(),
-                                  suffixIcon: IconButton(
-                                    tooltip: 'Open shared video',
-                                    onPressed: _openWatchLink,
-                                    icon: const Icon(Icons.arrow_forward),
-                                  ),
+                ? (Platform.isAndroid || Platform.isIOS)
+                      ? MobileVideoHome(
+                          linkController: _watchLink,
+                          onOpenLink: _openingWatchLink ? null : _openWatchLink,
+                          onOpenFiles: _picking ? null : _openFiles,
+                          showAdPreviews:
+                              Platform.isAndroid &&
+                              const bool.fromEnvironment(
+                                'VIDLOOMA_PREVIEW_ADS',
+                                defaultValue: kDebugMode,
+                              ),
+                        )
+                      : Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(24),
+                                child: Image.asset(
+                                  'assets/logo.png',
+                                  width: 104,
                                 ),
                               ),
-                            ),
+                              const SizedBox(height: 20),
+                              Text(
+                                'Open a video',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium,
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton.icon(
+                                onPressed: _picking ? null : _openFiles,
+                                icon: const Icon(Icons.folder_open),
+                                label: const Text('Choose files'),
+                              ),
+                            ],
                           ),
-                      ],
-                    ),
-                  )
+                        )
                 : Column(
                     children: [
                       Expanded(

@@ -50,4 +50,5 @@ flutter {
 
 dependencies {
     implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("androidx.webkit:webkit:1.14.0")
 }
