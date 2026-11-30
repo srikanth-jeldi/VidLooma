@@ -267,3 +267,18 @@ body.studio-page {
   #studio-videos li select { grid-column: 1 / -1; }
   .studio-workspace-bar { gap: 8px; }
 }
+
+#studio-premium-crown {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 9px 0 1px;
+  padding: 5px 10px;
+  border: 1px solid #bf995d;
+  border-radius: 999px;
+  background: #30213c;
+  color: #ffe0aa;
+  font-size: .83rem;
+  font-weight: 750;
+}
+#studio-premium-crown span { font-size: 1.2em; }

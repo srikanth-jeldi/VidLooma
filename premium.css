@@ -73,7 +73,9 @@ a { color: inherit; }
 .premium-option:hover { background: #fff; border-color: #755497; }
 .premium-option:has(input:checked) { background: #f2e6ff; border-color: #6d479c; box-shadow: inset 3px 0 #7146a2; }
 .premium-option input { width: 19px; height: 19px; margin: 0; accent-color: #674294; }
-.premium-length { color: #514465; font-size: .86rem; font-weight: 610; white-space: nowrap; }
+.premium-price { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.premium-inr { color: #33204e; font-size: 1.05rem; font-weight: 780; }
+.premium-usd { color: #514465; font-size: .86rem; font-weight: 630; }
 .premium-availability {
   margin: 22px 0 0; padding-top: 16px; border-top: 1px solid #c7b5d0; color: #564267; font-size: .88rem;
 }

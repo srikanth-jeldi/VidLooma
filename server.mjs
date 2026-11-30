@@ -33,6 +33,7 @@ const creatorDb = (await import('./db/d1.mjs')).createD1Client(process.env);
 const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
 const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
   secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
+  premiumEntitlements: process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1',
 });
 const playbackSeconds = 3600;
 const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';

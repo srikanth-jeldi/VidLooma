@@ -103,7 +103,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('opens Premium, selects a plan, and explains preview billing', (
+  testWidgets('shows four priced plans and explains preview billing', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 570));
@@ -128,10 +128,30 @@ void main() {
     await tester.tap(premium);
     await tester.pumpAndSettle();
     expect(find.text('VidLooma Premium'), findsOneWidget);
-    expect(find.text('Monthly'), findsOneWidget);
-    expect(find.text('3 months'), findsOneWidget);
-    expect(find.text('Annual'), findsOneWidget);
-    expect(find.textContaining('Store pricing will appear'), findsOneWidget);
+    for (final (label, inr, usd) in [
+      ('Monthly', '₹99', r'$1'),
+      ('3 months', '₹249', r'$2.50'),
+      ('6 months', '₹499', r'$5'),
+      ('Annual', '₹999', r'$10'),
+    ]) {
+      final tile = find.ancestor(
+        of: find.text(label),
+        matching: find.byType(InkWell),
+      );
+      expect(tile, findsOneWidget);
+      expect(
+        find.descendant(of: tile, matching: find.text(inr)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text(usd)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.textContaining('Preview prices in INR and USD'),
+      findsOneWidget,
+    );
 
     final annual = find.text('Annual');
     await tester.ensureVisible(annual);
@@ -144,7 +164,8 @@ void main() {
     await tester.tap(continueButton);
     await tester.pumpAndSettle();
     expect(find.text('Continue with Annual'), findsOneWidget);
-    expect(find.textContaining('without making a payment'), findsOneWidget);
+    expect(find.textContaining(r'₹999 or $10 USD'), findsOneWidget);
+    expect(find.textContaining('no payment is taken'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 

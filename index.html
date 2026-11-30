@@ -106,7 +106,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
       <p id="link-status" class="watch-meta" role="status"></p>
     </form>
   </div>
-  <a class="viewer-premium" href="/premium">
+  <a class="viewer-premium" id="home-premium" href="/premium">
     <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
     <span class="viewer-premium-arrow" aria-hidden="true">→</span>
   </a>
@@ -164,6 +164,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
     </div>
     <div class="studio-library-intro">
       <h1 id="studio-channel"></h1>
+      <span id="studio-premium-crown" hidden><span aria-hidden="true">♛</span> Premium</span>
       <p class="studio-description">Create watch links and organize your video library.</p>
     </div>
     <nav class="studio-workspace-nav" aria-label="Workspace">
@@ -362,7 +363,7 @@ const adPreview = new URLSearchParams(location.search).get('preview-ads') === '1
   (navigator.userAgent.includes(' VidLoomaAndroid/1') && navigator.userAgent.includes(' VidLoomaAdPreview/1'));
 async function previewAd(seconds = 15) {
   const dialog = find('demo-ad');
-  if (!adPreview || dialog.open || typeof dialog.showModal !== 'function') return;
+  if (!(onWatch ? viewerAds : adPreview) || dialog.open || typeof dialog.showModal !== 'function') return;
   const label = find('demo-ad-time');
   const deadline = Date.now() + seconds * 1000;
   const update = () => {
@@ -389,8 +390,21 @@ find('home').hidden = !onHome;
 find('upload').hidden = !onCreator;
 if (!onCreator) find('admin-videos').hidden = true;
 if (onCreator || onStudio) find('local-player').hidden = true;
-if (adPreview) {
-  find('home-ad').hidden = false;
+let viewerAds = false;
+const viewerBenefits = onHome || onWatch ? readViewerBenefits() : Promise.resolve();
+
+async function readViewerBenefits() {
+  let premiumActive;
+  try {
+    const response = await fetch('/api/studio/viewer-benefits', { signal: AbortSignal.timeout(3000) });
+    if (response.ok) premiumActive = (await response.json()).premiumActive;
+    else if (response.status === 404) premiumActive = false;
+  } catch {
+    // When entitlement status is unavailable, keep playback available without advertising.
+  }
+  viewerAds = adPreview && premiumActive === false;
+  if (onHome) find('home-ad').hidden = !viewerAds;
+  if (premiumActive === true) find(onWatch ? 'watch-premium' : 'home-premium').hidden = true;
 }
 find('paste-link').addEventListener('submit', event => {
   event.preventDefault();
@@ -551,7 +565,7 @@ if (onWatch) {
   let openingTimer;
 
   function prepareOpenLink() {
-    if (!adPreview) {
+    if (!viewerAds) {
       openVideo.disabled = false;
       return;
     }
@@ -632,9 +646,10 @@ if (onWatch) {
         + new Date(details.uploadedAt).toLocaleDateString();
       showViews(details.views);
     }
+    await viewerBenefits;
     shareVideo.hidden = false;
-    find('watch-ad-top').hidden = !adPreview;
-    find('watch-ad').hidden = !adPreview;
+    find('watch-ad-top').hidden = !viewerAds;
+    find('watch-ad').hidden = !viewerAds;
     prepareOpenLink();
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
   loadWatch();
@@ -905,8 +920,10 @@ if (onStudio) {
     linkResultFeedback.textContent = '';
   }
 
+  let studioPremium = false;
+
   function beginLinkPreview() {
-    if (!adPreview) return;
+    if (!adPreview || studioPremium) return;
     const countdown = find('studio-preview-time');
     const deadline = performance.now() + 10000;
     let resolve;
@@ -1052,7 +1069,9 @@ if (onStudio) {
   }
 
   async function refreshStudio() {
-    const { session, registrationOpen } = await studioRequest('/session');
+    const { session, registrationOpen, premiumActive } = await studioRequest('/session');
+    studioPremium = Boolean(session) && premiumActive === true;
+    find('studio-premium-crown').hidden = !studioPremium;
     find('studio-auth-loading').hidden = true;
     find('studio-auth-switch').hidden = !registrationOpen;
     auth.hidden = Boolean(session);
@@ -1116,7 +1135,7 @@ if (onStudio) {
     const route = '/s/' + encodeURIComponent(video.id);
     linkResultUrl.value = new URL(route, location.origin).href;
     find('studio-result-open').href = route + (adPreview ? '?preview-ads=1' : '');
-    find('studio-result-ad').hidden = !adPreview;
+    find('studio-result-ad').hidden = !adPreview || studioPremium;
     linkResult.hidden = false;
     offset = 0;
     filter.value = 'root';

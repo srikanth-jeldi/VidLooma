@@ -21,3 +21,7 @@ Apply both migrations before enabling creator accounts. With all D1 variables pr
 The auth module stores scrypt password verifiers and SHA-256 digests of random session tokens. It returns raw session tokens to the HTTP layer to issue as protected cookies. The `/studio` HTTP layer throttles login and registration, requires its action header for mutations, and rejects cross-origin browser mutations.
 
 External media URLs go directly to the viewer's player. The backend stores the URL and a creator's permission confirmation. The media host must support playback from the VidLooma app.
+
+## Viewer Premium entitlements
+
+Apply `0005_viewer_premium.sql` before enabling `VIDLOOMA_PREMIUM_ENTITLEMENTS=1` on the backend. The signed-in account gets the Premium badge and ad-free viewing while its entitlement is current and has not been revoked. A verified billing integration must provision and update these records. Selecting a preview plan does not create an entitlement.

@@ -8,13 +8,16 @@ class PremiumScreen extends StatefulWidget {
 }
 
 enum _Plan {
-  monthly('Monthly'),
-  quarterly('3 months'),
-  yearly('Annual');
+  monthly('Monthly', '₹99', r'$1'),
+  quarterly('3 months', '₹249', r'$2.50'),
+  halfYearly('6 months', '₹499', r'$5'),
+  yearly('Annual', '₹999', r'$10');
 
-  const _Plan(this.label);
+  const _Plan(this.label, this.inr, this.usd);
 
   final String label;
+  final String inr;
+  final String usd;
 }
 
 class _PremiumScreenState extends State<PremiumScreen> {
@@ -30,7 +33,8 @@ class _PremiumScreenState extends State<PremiumScreen> {
         content: Text(
           restore
               ? 'Purchase restoration becomes available when store billing is connected.'
-              : 'Store billing is pending. You can preview the plan here without making a payment.',
+              : 'Preview price ${_selected.inr} or ${_selected.usd} USD. '
+                    'Store billing is pending, so no payment is taken.',
         ),
         actions: [
           TextButton(
@@ -79,13 +83,13 @@ class _PremiumScreenState extends State<PremiumScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 9),
                       child: _PlanOption(
-                        title: plan.label,
+                        plan: plan,
                         selected: _selected == plan,
                         onSelected: () => setState(() => _selected = plan),
                       ),
                     ),
                   Text(
-                    'Store pricing will appear when purchases are available.',
+                    'Preview prices in INR and USD. Store billing is pending.',
                     style: text.bodySmall?.copyWith(
                       color: const Color(0xffbab0cf),
                       height: 1.4,
@@ -230,12 +234,12 @@ class _PremiumHero extends StatelessWidget {
 
 class _PlanOption extends StatelessWidget {
   const _PlanOption({
-    required this.title,
+    required this.plan,
     required this.selected,
     required this.onSelected,
   });
 
-  final String title;
+  final _Plan plan;
   final bool selected;
   final VoidCallback onSelected;
 
@@ -257,16 +261,40 @@ class _PlanOption extends StatelessWidget {
         child: InkWell(
           onTap: onSelected,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
-                    title,
+                    plan.label,
                     style: text.titleMedium?.copyWith(
                       color: const Color(0xfff8efff),
                       fontWeight: FontWeight.w700,
                     ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        plan.inr,
+                        style: text.titleMedium?.copyWith(
+                          color: selected
+                              ? const Color(0xfff1c694)
+                              : const Color(0xfff6ecff),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        plan.usd,
+                        style: text.bodySmall?.copyWith(
+                          color: const Color(0xffbeb1d2),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 12),

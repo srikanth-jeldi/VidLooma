@@ -35,7 +35,7 @@ async function readForm(req) {
   }
 }
 
-export function createCreatorSite(db, { secure, inviteCode }) {
+export function createCreatorSite(db, { secure, inviteCode, premiumEntitlements = false }) {
   const accounts = createCreatorAuth(db);
   const media = createExternalMedia(db);
   const folders = createCreatorFolders(db);
@@ -51,6 +51,15 @@ export function createCreatorSite(db, { secure, inviteCode }) {
 
   const readToken = req => (req.headers.cookie || '').split(';').map(part => part.trim())
     .find(part => part.startsWith(sessionCookie + '='))?.slice(sessionCookie.length + 1);
+
+  async function hasPremium(session) {
+    if (!premiumEntitlements || !session) return false;
+    const [entitlement] = await db.query(
+      'SELECT creator_id FROM viewer_premium_entitlements WHERE creator_id = ? AND access_until_ms > ? AND revoked_at_ms IS NULL',
+      [session.creator.id, Date.now()],
+    );
+    return Boolean(entitlement);
+  }
 
   async function authenticate(req, res, path) {
     const now = Date.now();
@@ -105,6 +114,8 @@ export function createCreatorSite(db, { secure, inviteCode }) {
       if (req.method === 'POST' && ['/api/studio/login', '/api/studio/register'].includes(path)) {
         return await authenticate(req, res, path);
       }
+      const viewerBenefits = req.method === 'GET' && path === '/api/studio/viewer-benefits';
+      if (viewerBenefits && !premiumEntitlements) return json(res, 200, { premiumActive: false });
       const token = readToken(req);
       if (req.method === 'POST' && path === '/api/studio/logout') {
         if (token) await accounts.revokeSession(token);
@@ -112,8 +123,9 @@ export function createCreatorSite(db, { secure, inviteCode }) {
         return json(res, 200, { signedOut: true });
       }
       const session = token ? await accounts.readSession(token) : null;
+      if (viewerBenefits) return json(res, 200, { premiumActive: await hasPremium(session) });
       if (req.method === 'GET' && path === '/api/studio/session') {
-        return json(res, 200, { session, registrationOpen: Boolean(inviteCode) });
+        return json(res, 200, { session, registrationOpen: Boolean(inviteCode), premiumActive: await hasPremium(session) });
       }
       if (!session) return json(res, 401, { error: 'Sign in to manage your videos.' });
       const creatorId = session.creator.id;
