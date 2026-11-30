@@ -38,6 +38,18 @@ const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
 const playbackSeconds = 3600;
 const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
 const androidPlayReady = process.env.VIDLOOMA_ANDROID_PLAY_READY === '1';
+const androidSigningFingerprint = process.env.VIDLOOMA_ANDROID_APP_SIGNING_SHA256?.trim().toUpperCase();
+if (androidSigningFingerprint && !/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(androidSigningFingerprint)) {
+  throw new Error('VIDLOOMA_ANDROID_APP_SIGNING_SHA256 must be a colon-delimited SHA-256 certificate fingerprint.');
+}
+const androidAssetLinks = androidSigningFingerprint ? [{
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: {
+    namespace: 'android_app',
+    package_name: 'com.vidlooma.vidlooma',
+    sha256_cert_fingerprints: [androidSigningFingerprint],
+  },
+}] : null;
 
 function playbackSignature(id, expires) {
   return createHmac('sha256', playbackKey).update(id + ':' + expires).digest('hex');
@@ -483,6 +495,10 @@ const server = createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
+    }
+    if (req.method === 'GET' && path === '/.well-known/assetlinks.json' && androidAssetLinks) {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' });
+      return res.end(JSON.stringify(androidAssetLinks));
     }
     const visual = visualAssets.get(path);
     if (req.method === 'GET' && visual) {

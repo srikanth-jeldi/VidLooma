@@ -45,8 +45,13 @@ class WatchVideoActivity : Activity() {
         super.onCreate(state)
         val url = when {
             intent.action == Intent.ACTION_VIEW -> intent.dataString
-                ?.takeIf { it.startsWith(APP_WATCH_ORIGIN) }
-                ?.replaceFirst(APP_WATCH_ORIGIN, WEB_WATCH_ORIGIN)
+                ?.substringBefore('?')
+                ?.substringBefore('#')
+                ?.let { link ->
+                    if (link.startsWith(APP_WATCH_ORIGIN)) {
+                        link.replaceFirst(APP_WATCH_ORIGIN, WEB_WATCH_ORIGIN)
+                    } else link
+                }
             intent.component?.className == "$packageName.SharedVideoLink" -> null
             else -> intent.getStringExtra(WATCH_URL)
         }

@@ -4,6 +4,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val uploadStoreFileVariable = "VIDLOOMA_ANDROID_UPLOAD_STORE_FILE"
+val uploadStorePasswordVariable = "VIDLOOMA_ANDROID_UPLOAD_STORE_PASSWORD"
+val uploadKeyAliasVariable = "VIDLOOMA_ANDROID_UPLOAD_KEY_ALIAS"
+val uploadKeyPasswordVariable = "VIDLOOMA_ANDROID_UPLOAD_KEY_PASSWORD"
+val uploadSigning = listOf(
+    uploadStoreFileVariable,
+    uploadStorePasswordVariable,
+    uploadKeyAliasVariable,
+    uploadKeyPasswordVariable,
+).associateWith { name ->
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+}
+val uploadKeystore = uploadSigning[uploadStoreFileVariable]?.let { file(it) }
+val missingUploadSettings = uploadSigning.filterValues { it == null }.keys
+
 android {
     namespace = "com.vidlooma.vidlooma"
     compileSdk = flutter.compileSdkVersion
@@ -29,13 +44,46 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    signingConfigs {
+        create("release") {
+            storeFile = uploadKeystore
+            storePassword = uploadSigning[uploadStorePasswordVariable]
+            keyAlias = uploadSigning[uploadKeyAliasVariable]
+            keyPassword = uploadSigning[uploadKeyPasswordVariable]
         }
     }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+val verifyReleaseUploadSigning = tasks.register("verifyReleaseUploadSigning") {
+    doLast {
+        if (missingUploadSettings.isNotEmpty()) {
+            throw GradleException(
+                "VidLooma release signing requires these environment variables: " +
+                    missingUploadSettings.joinToString(", "),
+            )
+        }
+        if (uploadKeystore?.let { it.isFile && it.canRead() } != true) {
+            throw GradleException("$uploadStoreFileVariable must point to a readable upload keystore file.")
+        }
+    }
+}
+
+val releaseArtifactTasks = setOf(
+    "assembleRelease",
+    "bundleRelease",
+    "packageRelease",
+    "packageReleaseBundle",
+    "signReleaseBundle",
+    "validateSigningRelease",
+)
+tasks.matching { it.name in releaseArtifactTasks }.configureEach {
+    dependsOn(verifyReleaseUploadSigning)
 }
 
 kotlin {

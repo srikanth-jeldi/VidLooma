@@ -22,6 +22,17 @@ Run flutter pub get on the target build machine.
 Codec and high-resolution playback depend on the media file, bundled decoders and device.
 Test on each platform before distribution.
 
+## Android release signing and link verification
+
+Set the following in the build process environment, using the upload key registered to the VidLooma Play app. Keep the keystore and passwords out of Git and build logs.
+
+- `VIDLOOMA_ANDROID_UPLOAD_STORE_FILE` (absolute path)
+- `VIDLOOMA_ANDROID_UPLOAD_STORE_PASSWORD`
+- `VIDLOOMA_ANDROID_UPLOAD_KEY_ALIAS`
+- `VIDLOOMA_ANDROID_UPLOAD_KEY_PASSWORD`
+
+Build with `flutter build appbundle --release`. For Android App Links, set `VIDLOOMA_ANDROID_APP_SIGNING_SHA256` on the web server to the **Play app signing certificate** SHA-256 fingerprint from Play Console App integrity. Android verifies the association using `/.well-known/assetlinks.json`. Keep the browser fallback available while verifying /s/ and /v/ links from another app on a Play-installed test release.
+
 ## Android editor
 
 Open the Video tools menu to cut, join, or enhance. Open a video first for Cut
