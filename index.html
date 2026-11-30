@@ -80,38 +80,6 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 .watch-install-actions button,.watch-install-actions a.action{min-height:44px;margin:0}
 .watch-install-actions button{border:1px solid #6e75a5;background:transparent;color:#f3f4ff}
 #watch-android :focus-visible,.watch-install-actions :focus-visible{outline:2px solid #b4f2ff;outline-offset:3px}
-.watch-page { background: radial-gradient(ellipse at 10% -5%, #2a1d43, transparent 55%), #0c101e; color-scheme: dark; }
-.watch-page > header, .watch-page > main { max-width: 1000px; }
-#player #watch-card {
-  gap: 18px; margin-top: 12px; padding: clamp(18px, 5vw, 36px); border: 1px solid #4a3e67;
-  border-radius: clamp(18px, 4vw, 28px); background: linear-gradient(135deg, #211832, #151b32 74%, #13283b);
-  box-shadow: 0 18px 48px #05061388;
-}
-.watch-summary { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(13px, 4vw, 24px); }
-.watch-mark { display: grid; place-items: center; width: clamp(46px, 10vw, 84px); aspect-ratio: 1; border: 1px solid #9079c5; border-radius: clamp(12px, 2vw, 22px);
-  background: linear-gradient(155deg, #634494, #302851 63%, #1c5670); box-shadow: inset 0 0 20px #cfb8ff30; }
-.watch-mark::before { content: ""; width: 0; height: 0; margin-left: 4%; border-block: clamp(8px, 1.7vw, 14px) solid transparent; border-left: clamp(13px, 2.7vw, 22px) solid #f3eaff; }
-#player #watch-title { margin: 0; letter-spacing: -.045em; font-size: clamp(1.45rem, 5vw, 3.1rem); line-height: 1.13; }
-.watch-details { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; }
-#watch-creator { margin: 0; color: #dbe3ff; font-size: .92rem; overflow-wrap: anywhere; }
-#watch-creator span { color: #e7cbff; font-weight: 700; }
-#watch-card .watch-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-#watch-card .watch-actions button { min-height: 44px; border: 1px solid transparent; }
-#watch-card #open-video { background: linear-gradient(110deg, #e0c6ff, #b3b4ff 61%, #a8e5f5); color: #231b3b; }
-#watch-card #share-video { background: #222947; border-color: #5b5a7d; color: #ece9ff; }
-#watch-card :is(button, a, input):focus-visible { outline: 2px solid #d9bdff; outline-offset: 3px; }
-#watch-card #share-status:empty { display: none; }
-#watch-card #unlock-video { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
-#watch-card #unlock-video label { flex-basis: 100%; margin-bottom: -4px; }
-#watch-card #watch-password { margin: 0; padding: 11px 12px; border: 1px solid #6b6283; border-radius: 10px; background: #121529; font: 1rem system-ui; }
-#watch-card #unlock-status { flex-basis: 100%; margin: 0; }
-#watch-card #unlock-status:empty { display: none; }
-#watch-card #watch-android { margin-top: 0; }
-.watch-inline-ad { margin: 14px 0 0; padding: 14px 16px; border: 1px solid #665685; border-radius: 14px; background: #201b34; }
-.watch-inline-ad strong { color: #e5d3ff; font-size: .8rem; }
-.watch-inline-ad p { margin: 4px 0 0; font-size: .9rem; }
-@media (max-width: 420px) { .watch-page > main { padding-inline: 12px; } #player #watch-card { gap: 14px; }}
-#playback-video-container{margin-top:12px}
 #creator-password{margin-top:10px}
 .google-signin{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;background:#fff;color:#1f1f1f;text-decoration:none;border:1px solid #747775;border-radius:22px;font-weight:600}
 .google-signin:focus-visible{outline:3px solid #95eaff;outline-offset:4px}
@@ -120,17 +88,32 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 #demo-ad::backdrop{background:#020714b9}
 </style>
 <!-- studio-style -->
+<!-- viewer-style -->
 <header><a href="/"><img src="/vidlooma-white.png" alt="VidLooma" width="240" height="80"></a><a class="creator-entry" href="/creator">Creator sign-in</a></header>
 <main>
 <section id="home" hidden>
-<h1>Open a video link</h1>
-<form class="panel" id="paste-link">
-<label for="watch-url">VidLooma watch link</label>
-<input id="watch-url" type="url" inputmode="url" placeholder="https://…/v/…" required>
-<button type="submit">Open link</button>
-<p id="link-status" class="watch-meta" role="status"></p>
-</form>
-<p class="ad-preview" id="home-ad" hidden>Advertisement placement · Demo</p>
+  <div class="viewer-card">
+    <div class="viewer-cover">
+      <img data-viewer-home-src="/viewer-hero.webp" width="1440" height="960" alt="" fetchpriority="high">
+      <h1>Open a video link</h1>
+    </div>
+    <form class="panel" id="paste-link">
+      <label for="watch-url">VidLooma watch link</label>
+      <div class="paste-controls">
+        <input id="watch-url" type="url" inputmode="url" placeholder="https://…/s/…" required>
+        <button type="submit">Open link</button>
+      </div>
+      <p id="link-status" class="watch-meta" role="status"></p>
+    </form>
+  </div>
+  <a class="viewer-premium" href="/premium">
+    <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
+    <span class="viewer-premium-arrow" aria-hidden="true">→</span>
+  </a>
+  <aside class="watch-inline-ad" id="home-ad" hidden aria-label="Advertisement preview">
+    <strong>Advertisement · Demo</strong>
+    <p>Home banner placement</p>
+  </aside>
 </section>
 <section id="studio" hidden>
 <div class="studio-auth" id="studio-auth">
@@ -175,29 +158,41 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </div>
 <div id="studio-library" hidden>
   <div class="studio-library-header">
-    <div>
+    <div class="studio-workspace-bar">
       <p class="studio-eyebrow">Creator Studio</p>
-      <h1 id="studio-channel"></h1>
-      <p class="studio-description">Manage your watch links and folders.</p>
+      <button class="studio-secondary" type="button" id="studio-logout">Sign out</button>
     </div>
-    <button class="studio-secondary" type="button" id="studio-logout">Sign out</button>
+    <div class="studio-library-intro">
+      <h1 id="studio-channel"></h1>
+      <p class="studio-description">Create watch links and organize your video library.</p>
+    </div>
+    <nav class="studio-workspace-nav" aria-label="Workspace">
+      <a href="#studio-add">Share a video</a>
+      <a href="#studio-library-section">Video library</a>
+    </nav>
   </div>
   <div id="studio-library-status"></div>
   <div class="studio-library-grid">
-    <form class="panel studio-work-card" id="studio-add">
-      <h2>Share a hosted video</h2>
+    <form class="panel studio-work-card studio-composer" id="studio-add" aria-labelledby="studio-compose-title">
+      <div class="studio-card-heading">
+        <span class="studio-card-mark studio-link-mark" aria-hidden="true"></span>
+        <div>
+          <h2 id="studio-compose-title">Share a hosted video</h2>
+          <p>Paste a direct HTTPS URL from your video host.</p>
+        </div>
+      </div>
       <div class="studio-form-fields">
-        <label>Video title <input name="title" required maxlength="240"></label>
+        <label>Video title <input name="title" required maxlength="240" placeholder="Title shown on the watch page"></label>
         <label>Direct HTTPS video URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
         <label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share and play this video on VidLooma.</label>
       </div>
       <button class="studio-primary" type="submit">Create share link</button>
-      <aside class="studio-test-ad" id="studio-link-preview" aria-labelledby="studio-preview-title" hidden>
+      <aside class="studio-test-ad studio-test-ad-countdown" id="studio-link-preview" aria-labelledby="studio-preview-title" hidden>
         <div class="studio-test-ad-content">
           <span class="studio-test-ad-label">Test ad</span>
           <h3 id="studio-preview-title">Link creation preview</h3>
+          <p id="studio-preview-time" aria-hidden="true"></p>
         </div>
-        <p id="studio-preview-time" aria-hidden="true"></p>
         <button class="studio-secondary" type="button" id="studio-skip-preview">Skip preview</button>
       </aside>
       <section class="studio-link-result" id="studio-link-result" aria-labelledby="studio-result-title" hidden>
@@ -211,17 +206,26 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
         <p id="studio-result-feedback" role="status"></p>
         <aside class="studio-test-ad studio-test-ad-inline" id="studio-result-ad" aria-label="Test ad preview" hidden>
           <span class="studio-test-ad-label">Test ad</span>
-          <p>Inline advertisement preview</p>
+          <p>Sponsor placement preview</p>
         </aside>
       </section>
     </form>
-    <section class="panel studio-work-card" aria-labelledby="studio-library-title">
-      <h2 id="studio-library-title">Your video links</h2>
-      <form class="studio-folders" id="studio-new-folder">
-        <label>Folder name <input name="name" required maxlength="120"></label>
-        <label>Parent folder <select id="studio-folder-parent" name="parentId"></select></label>
-        <button class="studio-secondary" type="submit">Create folder</button>
-      </form>
+    <section class="panel studio-work-card studio-video-library" id="studio-library-section" aria-labelledby="studio-library-title">
+      <div class="studio-card-heading">
+        <span class="studio-card-mark studio-library-mark" aria-hidden="true"></span>
+        <div>
+          <h2 id="studio-library-title">Your video links</h2>
+          <p>Find, share, and move links between folders.</p>
+        </div>
+      </div>
+      <div class="studio-folder-tools">
+        <h3>Folder tools</h3>
+        <form class="studio-folders" id="studio-new-folder">
+          <label>Folder name <input name="name" required maxlength="120"></label>
+          <label>Parent folder <select id="studio-folder-parent" name="parentId"></select></label>
+          <button class="studio-secondary" type="submit">Create folder</button>
+        </form>
+      </div>
       <div class="studio-library-filter">
         <label>Show video links in <select id="studio-folder-filter"></select></label>
         <button class="studio-secondary" type="button" id="studio-folder-delete" hidden>Delete selected folder</button>
@@ -284,29 +288,34 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <button id="video-next" type="button" hidden>Next</button>
 </section>
 <section id="player" hidden>
-<div class="panel" id="watch-card">
-<div class="watch-summary">
-  <div class="watch-mark" aria-hidden="true"></div>
-  <div>
-    <h1 id="watch-title">Shared video</h1>
-    <div class="watch-details">
-      <p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
-      <p class="watch-meta" id="view-count" hidden></p>
-    </div>
+<aside class="watch-inline-ad watch-inline-ad-top" id="watch-ad-top" hidden aria-label="Advertisement preview">
+  <div><strong>Advertisement · Demo</strong><p>VidLooma Creator Studio</p></div>
+  <span aria-hidden="true" class="watch-ad-decoration"></span>
+</aside>
+<div class="viewer-card" id="watch-card">
+<div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
+<div class="viewer-cover watch-cover">
+  <img data-viewer-watch-src="/viewer-hero.webp" width="1440" height="960" alt="" fetchpriority="high">
+  <h1 id="watch-title">Shared video</h1>
+  <div class="watch-details">
+    <p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
+    <p class="watch-meta" id="view-count" hidden></p>
   </div>
 </div>
-<p id="watch-creator" hidden>Shared by <span></span></p>
-<form id="unlock-video" hidden>
-<label for="watch-password">Link password</label>
-<input id="watch-password" type="password" required maxlength="64" autocomplete="current-password">
-<button type="submit">Unlock video</button>
-<p id="unlock-status" role="status"></p>
-</form>
-<div class="watch-actions">
-  <button type="button" id="open-video" disabled>Play video</button>
-  <button type="button" id="share-video" hidden>Share link</button>
-</div>
-<p id="share-status" class="watch-meta" role="status"></p>
+<div class="viewer-controls">
+  <p id="watch-creator" hidden>Shared by <span></span></p>
+  <form id="unlock-video" hidden>
+    <label for="watch-password">Link password</label>
+    <input id="watch-password" type="password" required maxlength="64" autocomplete="current-password">
+    <button type="submit">Unlock video</button>
+    <p id="unlock-status" role="status"></p>
+  </form>
+  <div class="watch-actions">
+    <button type="button" id="open-video" disabled><span aria-hidden="true">▶</span><span id="watch-open-label">Play video</span></button>
+    <button type="button" id="share-video" hidden>Share link</button>
+  </div>
+  <p id="share-status" class="watch-meta" role="status"></p>
+  <p id="watch-countdown-ready" class="watch-meta" role="status" hidden></p>
 <aside id="watch-android" aria-labelledby="watch-android-title" hidden>
   <div>
     <h2 id="watch-android-title">VidLooma for Android</h2>
@@ -319,12 +328,16 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
   </div>
 </aside>
 </div>
+</div>
+<p id="playback-status" role="status"></p>
+<a class="viewer-premium" id="watch-premium" href="/premium" referrerpolicy="same-origin">
+  <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
+  <span class="viewer-premium-arrow" aria-hidden="true">→</span>
+</a>
 <aside class="watch-inline-ad" id="watch-ad" hidden aria-label="Advertisement preview">
   <strong>Advertisement · Demo</strong>
-  <p>Preview of an inline ad on a VidLooma watch link.</p>
+  <p>VidLooma local player · Open videos from your device</p>
 </aside>
-<div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
-<p id="playback-status" role="status"></p>
 </section>
 <dialog id="watch-install-dialog" aria-labelledby="watch-install-title" aria-describedby="watch-install-details">
   <h2 id="watch-install-title">Open Google Play?</h2>
@@ -334,8 +347,10 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
     <a class="action" href="https://play.google.com/store/apps/details?id=com.vidlooma.vidlooma" rel="noreferrer">Yes, open Google Play</a>
   </form>
 </dialog>
-<dialog id="demo-ad">
-  <h2>Advertisement preview</h2>
+<dialog id="demo-ad" aria-labelledby="demo-ad-heading">
+  <div class="demo-ad-creative" aria-hidden="true"></div>
+  <h2 id="demo-ad-heading">Advertisement preview</h2>
+  <p class="demo-ad-brand">VidLooma Creator Studio</p>
   <p id="demo-ad-time" role="status"></p>
   <form method="dialog"><button>Skip preview</button></form>
 </dialog>
@@ -343,12 +358,13 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <script>
 const find = id => document.getElementById(id);
 const path = location.pathname;
-const adPreview = new URLSearchParams(location.search).get('preview-ads') === '1';
-async function previewAd() {
+const adPreview = new URLSearchParams(location.search).get('preview-ads') === '1' ||
+  (navigator.userAgent.includes(' VidLoomaAndroid/1') && navigator.userAgent.includes(' VidLoomaAdPreview/1'));
+async function previewAd(seconds = 15) {
   const dialog = find('demo-ad');
   if (!adPreview || dialog.open || typeof dialog.showModal !== 'function') return;
   const label = find('demo-ad-time');
-  const deadline = Date.now() + 15000;
+  const deadline = Date.now() + seconds * 1000;
   const update = () => {
     const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
     label.textContent = 'Demo break · ' + seconds + ' seconds left';
@@ -367,7 +383,7 @@ const onStudio = onStudioRegister || path === '/studio';
 const onExternalWatch = path.startsWith('/s/');
 const onWatch = onExternalWatch || path.startsWith('/v/');
 document.body.classList.toggle('studio-page', onStudio);
-document.body.classList.toggle('watch-page', onWatch);
+document.body.classList.toggle('viewer-page', onHome || onWatch);
 find('studio').hidden = !onStudio;
 find('home').hidden = !onHome;
 find('upload').hidden = !onCreator;
@@ -530,6 +546,34 @@ if (onWatch) {
   addPlayerTools(video, find('playback-status'));
   const openVideo = find('open-video');
   const shareVideo = find('share-video');
+  const openLabel = find('watch-open-label');
+  const countdownReady = find('watch-countdown-ready');
+  let openingTimer;
+
+  function prepareOpenLink() {
+    if (!adPreview) {
+      openVideo.disabled = false;
+      return;
+    }
+    if (openingTimer || !openVideo.disabled) return;
+    const deadline = Date.now() + 10000;
+    countdownReady.hidden = false;
+    countdownReady.textContent = 'The link will be ready in 10 seconds.';
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      openLabel.textContent = remaining ? 'Opening in ' + remaining + 's' : 'Open link';
+      if (remaining) return;
+      clearInterval(openingTimer);
+      openingTimer = undefined;
+      countdownReady.textContent = 'Your link is ready.';
+      openVideo.disabled = false;
+    };
+    openingTimer = setInterval(tick, 200);
+    tick();
+  }
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) clearInterval(openingTimer);
+  });
   const androidCallout = find('watch-android');
   const onAndroid = !navigator.userAgent.includes('VidLoomaAndroid/') &&
     (navigator.userAgentData?.platform === 'Android' || /\bAndroid\b/i.test(navigator.userAgent));
@@ -589,8 +633,9 @@ if (onWatch) {
       showViews(details.views);
     }
     shareVideo.hidden = false;
-    openVideo.disabled = false;
+    find('watch-ad-top').hidden = !adPreview;
     find('watch-ad').hidden = !adPreview;
+    prepareOpenLink();
   }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
   loadWatch();
   unlockForm.addEventListener('submit', async event => {
@@ -614,10 +659,14 @@ if (onWatch) {
   });
   openVideo.addEventListener('click', async () => {
     openVideo.disabled = true;
-    await previewAd();
+    await previewAd(10);
     find('playback-video-container').hidden = false;
     openVideo.parentElement.hidden = true;
     find('share-status').textContent = '';
+    find('watch-card').dataset.playing = '';
+    find('watch-ad-top').hidden = true;
+    find('watch-premium').hidden = true;
+    countdownReady.hidden = true;
     video.src = playbackUrl;
     video.play().catch(() => { find('playback-status').textContent = 'Tap play to start the video.'; });
   });

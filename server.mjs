@@ -10,9 +10,16 @@ import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqua
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
 const page = await readFile(new URL('./index.html', import.meta.url));
+const premiumPage = await readFile(new URL('./premium.html', import.meta.url));
 const logo = await readFile(new URL('./vidlooma-white.png', import.meta.url));
-const studioCss = await readFile(new URL('./studio.css', import.meta.url));
-const studioHero = await readFile(new URL('./studio-hero.webp', import.meta.url));
+const visualAssets = new Map(await Promise.all([
+  ['/studio.css', './studio.css', 'text/css; charset=utf-8'],
+  ['/studio-hero.webp', './studio-hero.webp', 'image/webp'],
+  ['/viewer.css', './viewer.css', 'text/css; charset=utf-8'],
+  ['/premium.css', './premium.css', 'text/css; charset=utf-8'],
+  ['/premium-hero.webp', './native-player/assets/premium-hero.webp', 'image/webp'],
+  ['/viewer-hero.webp', './native-player/assets/mobile-home-hero.webp', 'image/webp'],
+].map(async ([path, file, type]) => [path, { type, data: await readFile(new URL(file, import.meta.url)) }])));
 const cloud = process.env.VIDLOOMA_CLOUD === '1';
 const uploadKey = process.env.VIDLOOMA_UPLOAD_KEY;
 const cloudKey = process.env.VIDLOOMA_PLAYBACK_KEY;
@@ -476,11 +483,17 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
     }
-    if (req.method === 'GET' && (path === '/studio.css' || path === '/studio-hero.webp')) {
-      const isCss = path === '/studio.css';
-      const type = isCss ? 'text/css; charset=utf-8' : 'image/webp';
-      return res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' })
-        .end(isCss ? studioCss : studioHero);
+    const visual = visualAssets.get(path);
+    if (req.method === 'GET' && visual) {
+      return res.writeHead(200, { 'Content-Type': visual.type, 'Cache-Control': 'public, max-age=3600' }).end(visual.data);
+    }
+    if (req.method === 'GET' && path === '/premium') {
+      return res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      }).end(premiumPage);
     }
     if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
       res.setHeader('Referrer-Policy', 'no-referrer');
@@ -573,6 +586,11 @@ const server = createServer(async (req, res) => {
           .replace('class="creator-entry" href="/creator">Creator sign-in', 'class="creator-entry" href="/">Viewer home');
       } else if (creatorSite) {
         html = html.replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"');
+      }
+      if (path === '/' || watch || sharedWatch) {
+        const art = path === '/' ? 'data-viewer-home-src=' : 'data-viewer-watch-src=';
+        html = html.replace('<!-- viewer-style -->', '<link rel="stylesheet" href="/viewer.css">')
+          .replace(art, 'src=');
       }
       if (androidPlayReady && (watch || sharedWatch)) {
         html = html.replace('id="watch-android"', 'id="watch-android" data-play-ready');

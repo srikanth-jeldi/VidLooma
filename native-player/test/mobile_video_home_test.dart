@@ -39,7 +39,10 @@ void main() {
     await tester.pump();
     expect(controller.text, link);
     await tester.tap(find.text('Open video'));
-    await tester.tap(find.text('Play from this device'));
+    final localAction = find.text('Play from this device');
+    await tester.ensureVisible(localAction);
+    await tester.pump();
+    await tester.tap(localAction);
     expect(opened, [link]);
     expect(openedFiles, 1);
     expect(find.text('Test advertisement'), findsNWidgets(2));
@@ -65,5 +68,100 @@ void main() {
     );
     expect(find.text('Test advertisement'), findsNothing);
     expect(find.text('Open video'), findsOneWidget);
+  });
+
+  testWidgets('keeps actions reachable with large system text', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 570));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    var opened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: MobileVideoHome(
+            linkController: controller,
+            onOpenLink: () => opened = true,
+            onOpenFiles: () {},
+            showAdPreviews: true,
+          ),
+        ),
+      ),
+    );
+    final openAction = find.text('Open video');
+    await tester.ensureVisible(openAction);
+    await tester.pump();
+    await tester.tap(openAction);
+    expect(opened, isTrue);
+    await tester.ensureVisible(find.text('Inline ad preview'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens Premium, selects a plan, and explains preview billing', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 570));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MobileVideoHome(
+            linkController: controller,
+            onOpenLink: null,
+            onOpenFiles: null,
+            showAdPreviews: false,
+          ),
+        ),
+      ),
+    );
+    final premium = find.text('Go Premium');
+    await tester.ensureVisible(premium);
+    await tester.pump();
+    await tester.tap(premium);
+    await tester.pumpAndSettle();
+    expect(find.text('VidLooma Premium'), findsOneWidget);
+    expect(find.text('Monthly'), findsOneWidget);
+    expect(find.text('3 months'), findsOneWidget);
+    expect(find.text('Annual'), findsOneWidget);
+    expect(find.textContaining('Store pricing will appear'), findsOneWidget);
+
+    final annual = find.text('Annual');
+    await tester.ensureVisible(annual);
+    await tester.pump();
+    await tester.tap(annual);
+    await tester.pump();
+    final continueButton = find.text('Continue');
+    await tester.ensureVisible(continueButton);
+    await tester.pump();
+    await tester.tap(continueButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Continue with Annual'), findsOneWidget);
+    expect(find.textContaining('without making a payment'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+
+    final restore = find.text('Restore purchases');
+    await tester.ensureVisible(restore);
+    await tester.pump();
+    await tester.tap(restore);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Purchase restoration becomes available'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(premium, findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

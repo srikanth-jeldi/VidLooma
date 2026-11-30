@@ -3,6 +3,7 @@ package com.vidlooma.vidlooma
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -144,11 +145,16 @@ class WatchVideoActivity : Activity() {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString += " VidLoomaAndroid/1"
+            if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                userAgentString += " VidLoomaAdPreview/1"
+            }
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(player, false)
         player.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                request.isForMainFrame && !isWatchUrl(request.url.toString())
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                return request.isForMainFrame && url != PREMIUM_URL && !isWatchUrl(url)
+            }
 
             override fun onPageFinished(view: WebView, url: String) {
                 if (webView == view) loading.visibility = View.GONE
@@ -225,7 +231,12 @@ class WatchVideoActivity : Activity() {
     }
 
     private fun goBack() {
-        if (fullscreen != null) closeFullscreen() else finish()
+        if (fullscreen != null) {
+            closeFullscreen()
+            return
+        }
+        val player = webView
+        if (player?.url == PREMIUM_URL && player.canGoBack()) player.goBack() else finish()
     }
 
     @Deprecated("Handles the Back button on devices before Android 13")
@@ -252,6 +263,7 @@ class WatchVideoActivity : Activity() {
     companion object {
         private const val APP_WATCH_ORIGIN = "vidlooma://watch"
         private const val WEB_WATCH_ORIGIN = "https://vidlooma.onrender.com"
+        private const val PREMIUM_URL = "$WEB_WATCH_ORIGIN/premium"
         private var webViewConfigured = false
         private val webViewStartupExecutor by lazy { Executors.newSingleThreadExecutor() }
         const val WATCH_URL = "com.vidlooma.vidlooma.WATCH_URL"

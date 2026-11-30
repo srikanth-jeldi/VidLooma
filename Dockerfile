@@ -3,7 +3,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && mkdir /app/.videos && chown node:node /app/.videos
-COPY server.mjs cloud-storage.mjs creator-site.mjs index.html vidlooma-white.png studio.css studio-hero.webp ./
+COPY server.mjs cloud-storage.mjs creator-site.mjs index.html vidlooma-white.png studio.css studio-hero.webp viewer.css premium.html premium.css ./
+COPY native-player/assets/mobile-home-hero.webp native-player/assets/premium-hero.webp ./native-player/assets/
 COPY db/*.mjs ./db/
 USER node
 ENV VIDLOOMA_CLOUD=1 PORT=8080

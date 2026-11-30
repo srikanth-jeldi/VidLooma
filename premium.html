@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Premium · VidLooma</title>
+  <meta name="description" content="Compare upcoming ad-free VidLooma Premium plan lengths.">
+  <link rel="stylesheet" href="/premium.css">
+  <link rel="preload" as="image" href="/premium-hero.webp">
+</head>
+<body>
+  <header class="premium-header">
+    <a class="premium-brand" href="/" aria-label="VidLooma home">
+      <img src="/vidlooma-white.png" alt="VidLooma" width="172" height="58">
+    </a>
+    <nav class="premium-navigation" aria-label="Return navigation">
+      <a href="/" id="premium-back" hidden>Back to video</a>
+      <a href="/">Return to VidLooma</a>
+    </nav>
+  </header>
+  <main class="premium-layout">
+    <section class="premium-hero" aria-labelledby="premium-title">
+      <div class="premium-hero-copy">
+        <p class="premium-kicker">VidLooma Premium</p>
+        <h1 id="premium-title">Watch<br>without ads.</h1>
+        <p>Enjoy ad-free playback on eligible VidLooma videos.</p>
+      </div>
+    </section>
+    <section class="premium-plans" aria-labelledby="premium-terms">
+      <h2 id="premium-terms">Compare plan lengths</h2>
+      <fieldset class="premium-options">
+        <legend class="visually-hidden">Premium subscription term</legend>
+        <label class="premium-option">
+          <input type="radio" name="premium-term" value="monthly" checked>
+          <span>Monthly</span>
+          <span class="premium-length">1 month</span>
+        </label>
+        <label class="premium-option">
+          <input type="radio" name="premium-term" value="three-months">
+          <span>3-month</span>
+          <span class="premium-length">3 months</span>
+        </label>
+        <label class="premium-option">
+          <input type="radio" name="premium-term" value="annual">
+          <span>Annual</span>
+          <span class="premium-length">12 months</span>
+        </label>
+      </fieldset>
+      <p class="premium-availability">Pricing and checkout aren’t available yet.</p>
+    </section>
+  </main>
+  <script>
+    const back = document.getElementById('premium-back');
+    if (document.referrer) {
+      const previous = new URL(document.referrer);
+      const isVideo = /^\/[vs]\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(previous.pathname);
+      if (previous.origin === location.origin && isVideo) {
+        back.href = previous.pathname;
+        back.hidden = false;
+        back.addEventListener('click', event => {
+          if (history.length > 1 && event.button === 0 &&
+              !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            history.back();
+          }
+        });
+      }
+    }
+  </script>
+</body>
+</html>

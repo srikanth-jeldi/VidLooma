@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'premium_screen.dart';
+
 class MobileVideoHome extends StatelessWidget {
   const MobileVideoHome({
     required this.linkController,
@@ -35,96 +37,215 @@ class MobileVideoHome extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 540),
+          constraints: const BoxConstraints(maxWidth: 600),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xff241947), Color(0xff12253a)],
+              Stack(
+                children: [
+                  const Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: 238,
+                    child: _CinematicBackdrop(),
                   ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0xff574779)),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Open a shared video',
-                      style: text.headlineSmall?.copyWith(
-                        color: const Color(0xfffaf5ff),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: linkController,
-                      keyboardType: TextInputType.url,
-                      textInputAction: TextInputAction.go,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      onSubmitted: (_) => onOpenLink?.call(),
-                      decoration: InputDecoration(
-                        labelText: 'VidLooma link',
-                        prefixIcon: const Icon(Icons.link),
-                        filled: true,
-                        fillColor: const Color(0xff100e20),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(13),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 213),
+                          child: Align(
+                            alignment: Alignment.bottomLeft,
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 98, 8, 15),
+                              child: Semantics(
+                                header: true,
+                                child: Text(
+                                  'Open a\nshared video',
+                                  style: text.displaySmall?.copyWith(
+                                    color: const Color(0xfffcf7ff),
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.02,
+                                    letterSpacing: -1.25,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                        suffixIcon: IconButton(
-                          tooltip: 'Paste from clipboard',
-                          onPressed: () => _pasteLink(context),
-                          icon: const Icon(Icons.content_paste),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xff1d2140), Color(0xff13182a)],
+                            ),
+                            borderRadius: BorderRadius.circular(21),
+                            border: Border.all(color: const Color(0xff505073)),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x71020614),
+                                blurRadius: 26,
+                                offset: Offset(0, 10),
+                              ),
+                            ],
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                TextField(
+                                  controller: linkController,
+                                  keyboardType: TextInputType.url,
+                                  textInputAction: TextInputAction.go,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  onSubmitted: (_) => onOpenLink?.call(),
+                                  style: text.bodyLarge?.copyWith(
+                                    color: const Color(0xfffaf4ff),
+                                  ),
+                                  decoration: InputDecoration(
+                                    labelText: 'VidLooma link',
+                                    floatingLabelBehavior:
+                                        FloatingLabelBehavior.never,
+                                    labelStyle: text.bodyMedium?.copyWith(
+                                      color: const Color(0xffc6c8e4),
+                                    ),
+                                    prefixIcon: const Icon(
+                                      Icons.link_rounded,
+                                      size: 21,
+                                      color: Color(0xffada9d7),
+                                    ),
+                                    filled: true,
+                                    fillColor: const Color(0xff0f1326),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xff474b6b),
+                                      ),
+                                    ),
+                                    suffixIcon: Padding(
+                                      padding: const EdgeInsets.all(4),
+                                      child: Tooltip(
+                                        message: 'Paste from clipboard',
+                                        child: TextButton(
+                                          onPressed: () => _pasteLink(context),
+                                          style: TextButton.styleFrom(
+                                            foregroundColor: const Color(
+                                              0xffeddfff,
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 8,
+                                            ),
+                                            minimumSize: const Size(48, 44),
+                                          ),
+                                          child: const Text('Paste'),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                FilledButton.icon(
+                                  onPressed: onOpenLink,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: const Color(0xffdac6ff),
+                                    foregroundColor: const Color(0xff221437),
+                                    minimumSize: const Size(0, 48),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    textStyle: text.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.play_arrow_rounded),
+                                  label: const Text('Open video'),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: onOpenLink,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xffd7befc),
-                        foregroundColor: const Color(0xff211436),
-                        minimumSize: const Size(0, 48),
-                      ),
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('Open video'),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 14),
-              Card.outlined(
-                elevation: 0,
-                color: const Color(0xff121b2f),
-                margin: EdgeInsets.zero,
+              const SizedBox(height: 19),
+              Material(
+                color: const Color(0xff121c31),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: const BorderSide(color: Color(0xff30445f)),
+                ),
                 child: ListTile(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
+                    horizontal: 13,
+                    vertical: 5,
                   ),
-                  leading: const Icon(
-                    Icons.video_library_outlined,
-                    color: Color(0xff96ebec),
+                  leading: Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xff1b4d5b), Color(0xff213454)],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.video_library_outlined,
+                      color: Color(0xffa5f1f5),
+                    ),
                   ),
-                  title: const Text('Play from this device'),
-                  subtitle: const Text('Choose one or more videos'),
-                  trailing: const Icon(Icons.arrow_forward_rounded),
+                  title: Text(
+                    'Play from this device',
+                    style: text.titleSmall?.copyWith(
+                      color: const Color(0xfff1f7ff),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Choose one or more videos',
+                    style: text.bodySmall?.copyWith(
+                      color: const Color(0xffb1c3d9),
+                    ),
+                  ),
+                  trailing: const Icon(
+                    Icons.arrow_forward_rounded,
+                    size: 20,
+                    color: Color(0xffa5f1f5),
+                  ),
                   onTap: onOpenFiles,
                 ),
               ),
+              const SizedBox(height: 11),
+              const _PremiumEntry(),
               if (showAdPreviews) ...[
-                const SizedBox(height: 24),
-                const _AdPreview(format: 'Banner preview', height: 76),
-                const SizedBox(height: 12),
-                const _AdPreview(format: 'Inline ad preview', height: 118),
+                const SizedBox(height: 23),
+                const _AdPreview(
+                  title: 'Banner preview',
+                  color: Color(0xff6d66d3),
+                  compact: true,
+                ),
+                const SizedBox(height: 10),
+                const _AdPreview(
+                  title: 'Inline ad preview',
+                  color: Color(0xff387ea8),
+                ),
               ],
             ],
           ),
@@ -134,39 +255,233 @@ class MobileVideoHome extends StatelessWidget {
   }
 }
 
-class _AdPreview extends StatelessWidget {
-  const _AdPreview({required this.format, required this.height});
-
-  final String format;
-  final double height;
+class _PremiumEntry extends StatelessWidget {
+  const _PremiumEntry();
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Container(
-      constraints: BoxConstraints(minHeight: height),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xff16182a),
-        border: Border.all(color: const Color(0xff42415c)),
-        borderRadius: BorderRadius.circular(16),
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: Color(0xff71536b)),
+    );
+    return Material(
+      color: const Color(0xff2e2036),
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            colors: [Color(0xff3c2745), Color(0xff291f35)],
+          ),
+        ),
+        child: ListTile(
+          shape: shape,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 13),
+          leading: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xff54404e),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const SizedBox(
+              width: 44,
+              height: 44,
+              child: Icon(
+                Icons.workspace_premium_outlined,
+                color: Color(0xfff4c599),
+              ),
+            ),
+          ),
+          title: Text(
+            'Go Premium',
+            style: text.titleSmall?.copyWith(
+              color: const Color(0xffffe6d1),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          subtitle: Text(
+            'Ad-free viewing',
+            style: text.bodySmall?.copyWith(color: const Color(0xffe0c9dd)),
+          ),
+          trailing: const Icon(
+            Icons.arrow_forward_rounded,
+            size: 20,
+            color: Color(0xfff4c599),
+          ),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (context) => const PremiumScreen()),
+          ),
+        ),
       ),
-      child: Row(
+    );
+  }
+}
+
+class _CinematicBackdrop extends StatelessWidget {
+  const _CinematicBackdrop();
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          const Icon(Icons.ad_units_rounded, color: Color(0xffb4a8dc)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Test advertisement', style: text.labelMedium),
-                Text(format, style: text.bodySmall),
-              ],
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+                  Color(0xff565297),
+                  Color(0xff20345e),
+                  Color(0xff141329),
+                ],
+              ),
+            ),
+          ),
+          Image.asset(
+            'assets/mobile-home-hero.webp',
+            fit: BoxFit.cover,
+            alignment: const Alignment(0.18, -0.36),
+            excludeFromSemantics: true,
+            errorBuilder: (context, error, stackTrace) =>
+                const SizedBox.shrink(),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x03100d24),
+                  Color(0x14100d24),
+                  Color(0x550c101f),
+                  Color(0xff0d1427),
+                ],
+                stops: [0, 0.35, 0.77, 1],
+              ),
+            ),
+          ),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xff555372)),
+              borderRadius: BorderRadius.circular(26),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+class _AdPreview extends StatelessWidget {
+  const _AdPreview({
+    required this.title,
+    required this.color,
+    this.compact = false,
+  });
+
+  final String title;
+  final Color color;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0xff16192c),
+        border: Border.all(color: const Color(0xff363953)),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(compact ? 8 : 10),
+        child: Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(7, 3, 7, 3),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Test advertisement',
+                      style: text.labelSmall?.copyWith(
+                        color: const Color(0xffc8b7f3),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      title,
+                      style: text.bodyMedium?.copyWith(
+                        color: const Color(0xfff2effa),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: CustomPaint(
+                size: Size(compact ? 74 : 112, compact ? 49 : 75),
+                painter: _AdArtwork(color: color),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AdArtwork extends CustomPainter {
+  const _AdArtwork({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.bottomLeft,
+          end: Alignment.topRight,
+          colors: [const Color(0xff162240), color],
+        ).createShader(bounds),
+    );
+    final stroke = Paint()
+      ..color = const Color(0x66e2efff)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3;
+    for (var line = 0; line < 6; line++) {
+      final shift = line * size.height * 0.16;
+      canvas.drawPath(
+        Path()
+          ..moveTo(-4, size.height + shift)
+          ..cubicTo(
+            size.width * 0.23,
+            size.height * 0.46 + shift,
+            size.width * 0.54,
+            size.height * 0.45 + shift,
+            size.width + 3,
+            -size.height * 0.38 + shift,
+          ),
+        stroke,
+      );
+    }
+    canvas.drawCircle(
+      Offset(size.width * 0.72, size.height * 0.29),
+      size.height * 0.13,
+      Paint()..color = const Color(0x81e5f0ff),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_AdArtwork oldDelegate) => oldDelegate.color != color;
 }
