@@ -282,3 +282,8 @@ body.studio-page {
   font-weight: 750;
 }
 #studio-premium-crown span { font-size: 1.2em; }
+.studio-guidelines { color: #493377; font-size: .86rem; width: fit-content; }
+#studio .studio-account { margin-top: 20px; background: #211b35; }
+.studio-account summary { cursor: pointer; font-weight: 700; padding-block: 4px; }
+.studio-account form { max-width: 480px; margin-top: 16px; }
+#studio-delete-status:empty { display: none; }

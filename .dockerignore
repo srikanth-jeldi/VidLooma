@@ -3,6 +3,8 @@
 !package-lock.json
 !server.mjs
 !creator-site.mjs
+!policy-pages.mjs
+!moderation.html
 !db/
 !db/*.mjs
 !cloud-storage.mjs

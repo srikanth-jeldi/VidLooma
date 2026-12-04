@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Moderation queue · VidLooma</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; color: #f3eefb; background: #120e1e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(900px, 100% - 32px); margin: 30px auto; overflow-wrap: anywhere; }
+  h1 { font-size: clamp(2rem, 7vw, 3.3rem); letter-spacing: -.05em; margin: 10px 0; }
+  a { color: #aff5de; text-underline-offset: .2em; }
+  select, button { border: 1px solid #78628e; border-radius: 9px; background: #2b2140;
+    padding: 8px 12px; min-height: 44px; color: inherit; font: inherit; }
+  button:not(:disabled) { cursor: pointer; }
+  :focus-visible { outline: 2px solid #aff5de; outline-offset: 3px; }
+  #queue { display: grid; gap: 12px; list-style: none; padding: 0; }
+  #queue li { padding: 16px 20px; border: 1px solid #57466e; border-radius: 16px; background: #211830; }
+  h2 { margin: 0; font-size: 1.1rem; }
+  li p { margin: 8px 0; color: #ddd2ef; white-space: pre-wrap; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  #message { min-height: 1.55em; color: #ddc7ff; }
+</style>
+<main>
+  <a href="/creator">Back to upload dashboard</a>
+  <h1>Moderation queue</h1>
+  <label>Reports <select id="filter"><option value="pending">Pending</option><option value="resolved">Resolved</option></select></label>
+  <p id="message" role="status"></p>
+  <ul id="queue"></ul>
+  <div class="actions">
+    <button type="button" id="previous" hidden>Previous</button>
+    <button type="button" id="next" hidden>Next</button>
+  </div>
+</main>
+<script>
+  const filter = document.getElementById('filter');
+  const message = document.getElementById('message');
+  const queue = document.getElementById('queue');
+  const previous = document.getElementById('previous');
+  const next = document.getElementById('next');
+  const pageSize = 50;
+  let offset = 0;
+  let revision = 0;
+
+  async function request(path, data) {
+    const response = await fetch('/api/admin/moderation/' + path, data && {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', 'X-VidLooma-Action': 'moderate-content' },
+      body: JSON.stringify(data),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not update the moderation queue.');
+    return result;
+  }
+
+  async function loadQueue() {
+    const generation = ++revision;
+    message.textContent = 'Loading reports…';
+    queue.replaceChildren();
+    previous.hidden = next.hidden = true;
+    try {
+      const { reports, hasMore } = await request('reports?' + new URLSearchParams({ status: filter.value, offset }));
+      if (generation !== revision) return;
+      if (!reports.length && offset > 0) {
+        offset = Math.max(0, offset - pageSize);
+        return loadQueue();
+      }
+      for (const report of reports) queue.append(reportRow(report));
+      previous.hidden = offset === 0;
+      next.hidden = !hasMore;
+      message.textContent = reports.length ? '' : 'No ' + filter.value + ' reports.';
+    } catch (error) {
+      if (generation === revision) message.textContent = error.message;
+    }
+  }
+
+  function reportRow(report) {
+    const row = document.createElement('li');
+    const title = document.createElement('h2');
+    const metadata = document.createElement('p');
+    title.textContent = report.target === 'channel' ? report.channelName : report.videoTitle || 'Video report';
+    metadata.textContent = (report.target === 'channel' ? 'Channel' : 'Video') + ' · '
+      + report.reason.replaceAll('-', ' ') + ' · ' + new Date(report.createdAt).toLocaleString();
+    row.append(title, metadata);
+    if (report.details) {
+      const notes = document.createElement('p');
+      notes.textContent = report.details;
+      row.append(notes);
+    }
+    const mediaId = report.mediaId || report.witnessMediaId;
+    if (mediaId && !report.videoHidden && !report.channelHidden) {
+      const link = document.createElement('a');
+      link.href = '/s/' + encodeURIComponent(mediaId);
+      link.textContent = 'Open reported watch page';
+      link.target = '_blank';
+      link.rel = 'noopener';
+      row.append(link);
+    }
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    function addButton(label, path, data) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.addEventListener('click', async () => {
+        const buttons = actions.querySelectorAll('button');
+        buttons.forEach(item => { item.disabled = true; });
+        try {
+          await request(path, data);
+          await loadQueue();
+        } catch (error) {
+          message.textContent = error.message;
+          buttons.forEach(item => { item.disabled = false; });
+        }
+      });
+      actions.append(button);
+    }
+    if (mediaId) addButton(report.videoHidden ? 'Restore video' : 'Hide video',
+      'videos/' + encodeURIComponent(mediaId), { hidden: !report.videoHidden });
+    addButton(report.channelHidden ? 'Restore channel' : 'Hide channel',
+      'channels/' + encodeURIComponent(report.channelId), { hidden: !report.channelHidden });
+    if (!report.resolvedAt) addButton('Resolve report', 'reports/' + encodeURIComponent(report.id), { status: 'resolved' });
+    row.append(actions);
+    return row;
+  }
+
+  filter.addEventListener('change', () => { offset = 0; loadQueue(); });
+  previous.addEventListener('click', () => { offset = Math.max(0, offset - pageSize); loadQueue(); });
+  next.addEventListener('click', () => { offset += pageSize; loadQueue(); });
+  loadQueue();
+</script>
+</html>

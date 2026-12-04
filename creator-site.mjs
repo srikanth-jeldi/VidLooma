@@ -1,7 +1,8 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createCreatorAuth, CreatorAuthError, creatorSessionSeconds } from './db/creator-auth.mjs';
 import { createExternalMedia } from './db/external-media.mjs';
 import { createCreatorFolders } from './db/creator-folders.mjs';
+import { createModeration } from './db/moderation.mjs';
 
 const sessionCookie = 'vidlooma_studio';
 const idPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
@@ -10,6 +11,9 @@ const mediaApi = new RegExp('^/api/studio/videos/(' + idPattern + ')$');
 const folderApi = new RegExp('^/api/studio/folders/(' + idPattern + ')$');
 const publicId = new RegExp('^' + idPattern + '$');
 const shareApi = new RegExp('^/api/share/(' + idPattern + ')$');
+const reportApi = new RegExp('^/api/share/(' + idPattern + ')/report$');
+const moderationListApi = '/api/admin/moderation/reports';
+const moderationItemApi = new RegExp('^/api/admin/moderation/(reports|videos|channels)/(' + idPattern + ')$');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -35,10 +39,14 @@ async function readForm(req) {
   }
 }
 
-export function createCreatorSite(db, { secure, inviteCode, premiumEntitlements = false }) {
+export function createCreatorSite(db, {
+  secure, inviteCode, premiumEntitlements = false, moderationEnabled = false, reportKey = randomBytes(32),
+}) {
   const accounts = createCreatorAuth(db);
   const media = createExternalMedia(db);
   const folders = createCreatorFolders(db);
+  const moderation = moderationEnabled ? createModeration(db, { reportKey }) : null;
+  const publicMedia = moderation?.publicMedia ?? media.publicExternalMedia;
   let authWindowEnds = 0;
   let authAttempts = 0;
   let authInProgress = 0;
@@ -51,6 +59,24 @@ export function createCreatorSite(db, { secure, inviteCode, premiumEntitlements 
 
   const readToken = req => (req.headers.cookie || '').split(';').map(part => part.trim())
     .find(part => part.startsWith(sessionCookie + '='))?.slice(sessionCookie.length + 1);
+
+  function reportSignature(viewerId) {
+    return createHmac('sha256', reportKey).update('vidlooma:report-cookie:' + viewerId).digest('hex');
+  }
+
+  function reportViewer(req) {
+    const value = /(?:^|;\s*)vidlooma_reporter=([a-f0-9]{32})\.([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '');
+    if (!value) return null;
+    const [, viewerId, signature] = value;
+    return timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(reportSignature(viewerId), 'hex'))
+      ? viewerId : null;
+  }
+
+  function writeReportViewer(res) {
+    const viewerId = randomBytes(16).toString('hex');
+    res.setHeader('Set-Cookie', 'vidlooma_reporter=' + viewerId + '.' + reportSignature(viewerId)
+      + '; Path=/api/share; HttpOnly; SameSite=Strict; Max-Age=2592000' + (secure ? '; Secure' : ''));
+  }
 
   async function hasPremium(session) {
     if (!premiumEntitlements || !session) return false;
@@ -97,18 +123,51 @@ export function createCreatorSite(db, { secure, inviteCode, premiumEntitlements 
     }
   }
 
-  return async function handleCreatorSite(req, res, path, searchParams) {
+  async function handleCreatorSite(req, res, path, searchParams, { isModerator = false } = {}) {
     try {
+      const fetchSite = req.headers['sec-fetch-site'];
+      const sameOrigin = !fetchSite || fetchSite === 'same-origin';
+      if (path.startsWith('/api/admin/moderation/')) {
+        if (!moderation) return json(res, 404, { error: 'Page unavailable.' });
+        if (!isModerator) return json(res, 401, { error: 'Sign in as administrator.' });
+        if (req.method === 'GET' && path === moderationListApi) {
+          return json(res, 200, await moderation.list({
+            status: searchParams.get('status') ?? 'pending', offset: Number(searchParams.get('offset') ?? 0),
+          }));
+        }
+        const item = moderationItemApi.exec(path);
+        if (req.method === 'PATCH' && item) {
+          if (!sameOrigin || req.headers['x-vidlooma-action'] !== 'moderate-content') {
+            return json(res, 403, { error: 'Invalid moderation request.' });
+          }
+          const input = await readForm(req);
+          const [, kind, id] = item;
+          return json(res, 200, kind === 'reports' ? await moderation.resolve(id, input.status)
+            : await moderation.setHidden(kind, id, input.hidden));
+        }
+        return json(res, 404, { error: 'Page unavailable.' });
+      }
+      const report = reportApi.exec(path);
+      if (req.method === 'POST' && report) {
+        if (!moderation) return json(res, 404, { error: 'Page unavailable.' });
+        if (!sameOrigin || req.headers['x-vidlooma-action'] !== 'report-video') {
+          return json(res, 403, { error: 'Invalid report request.' });
+        }
+        const viewerId = reportViewer(req);
+        if (!viewerId) return json(res, 403, { error: 'Reopen the watch link before sending a report.' });
+        await moderation.report(report[1], await readForm(req), viewerId);
+        return json(res, 202, { accepted: true });
+      }
       if (req.method === 'GET') {
         const shared = shareApi.exec(path);
         if (shared) {
-          const video = await media.publicExternalMedia(shared[1]);
+          const video = await publicMedia(shared[1]);
+          if (video && moderation && sameOrigin && !reportViewer(req)) writeReportViewer(res);
           return video ? json(res, 200, video) : json(res, 404, { error: 'Video unavailable.' });
         }
       }
-      const fetchSite = req.headers['sec-fetch-site'];
       if (req.method !== 'GET' &&
-          (req.headers['x-vidlooma-action'] !== 'studio' || (fetchSite && fetchSite !== 'same-origin'))) {
+          (req.headers['x-vidlooma-action'] !== 'studio' || !sameOrigin)) {
         return json(res, 403, { error: 'Invalid studio request.' });
       }
       if (req.method === 'POST' && ['/api/studio/login', '/api/studio/register'].includes(path)) {
@@ -129,6 +188,12 @@ export function createCreatorSite(db, { secure, inviteCode, premiumEntitlements 
       }
       if (!session) return json(res, 401, { error: 'Sign in to manage your videos.' });
       const creatorId = session.creator.id;
+      if (req.method === 'POST' && path === '/api/studio/account/delete') {
+        const { password } = await readForm(req);
+        await accounts.deleteAccount(token, password);
+        writeSession(res, '', 0);
+        return json(res, 200, { deleted: true });
+      }
       if (path === '/api/studio/folders' && req.method === 'GET') {
         return json(res, 200, { folders: await folders.listFolders(creatorId) });
       }
@@ -173,5 +238,7 @@ export function createCreatorSite(db, { secure, inviteCode, premiumEntitlements 
       if (error instanceof CreatorAuthError) return json(res, error.status, { error: error.message });
       throw error;
     }
-  };
+  }
+  handleCreatorSite.publicMedia = publicMedia;
+  return handleCreatorSite;
 }

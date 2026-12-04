@@ -214,6 +214,13 @@
     linear-gradient(135deg, #41385f, #306284);
 }
 #watch-countdown-ready { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.watch-safety { margin-top: 16px; padding: 16px 20px; border: 1px solid #57466e; border-radius: 16px; background: #211830; }
+.watch-safety summary { cursor: pointer; color: #e7d9ff; font-weight: 700; }
+.watch-safety form { display: grid; gap: 12px; max-width: 520px; margin-top: 15px; }
+.watch-safety select, .watch-safety textarea { display: block; width: 100%; margin-top: 4px; padding: 10px; color: #eee6ff; background: #161222; border: 1px solid #746381; border-radius: 9px; font: inherit; }
+.watch-safety button { justify-self: start; margin: 4px 0 0; }
+#watch-block-channel { margin-top: 12px; }
+#watch-report-status:not(:empty) { margin-top: 10px; }
 .viewer-page #demo-ad {
   width: min(92vw, 500px);
   padding: 0 0 18px;

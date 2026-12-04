@@ -86,6 +86,9 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 @media(max-width:440px){header img{width:126px}.creator-entry{font-size:13px}}
 #demo-ad{width:min(90vw,420px);color:#eff5ff;background:#162238;border:1px solid #516184;border-radius:16px;padding:22px}
 #demo-ad::backdrop{background:#020714b9}
+.site-policies{display:flex;flex-wrap:wrap;gap:10px 18px;max-width:1040px;margin:24px auto;color:#c2bbd5;font-size:.88rem}
+.site-policies a{color:inherit;text-underline-offset:.2em}
+.site-policies a:hover{color:#f4eeff}
 </style>
 <!-- studio-style -->
 <!-- viewer-style -->
@@ -170,6 +173,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
     <nav class="studio-workspace-nav" aria-label="Workspace">
       <a href="#studio-add">Share a video</a>
       <a href="#studio-library-section">Video library</a>
+      <a href="#studio-account" id="studio-account-link">Account settings</a>
     </nav>
   </div>
   <div id="studio-library-status"></div>
@@ -185,7 +189,8 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
       <div class="studio-form-fields">
         <label>Video title <input name="title" required maxlength="240" placeholder="Title shown on the watch page"></label>
         <label>Direct HTTPS video URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
-        <label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share and play this video on VidLooma.</label>
+        <label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share this video and agree to VidLooma’s community guidelines.</label>
+        <a class="studio-guidelines" href="/community-guidelines" target="_blank" rel="noopener">Read the community guidelines</a>
       </div>
       <button class="studio-primary" type="submit">Create share link</button>
       <aside class="studio-test-ad studio-test-ad-countdown" id="studio-link-preview" aria-labelledby="studio-preview-title" hidden>
@@ -238,6 +243,18 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
       </div>
     </section>
   </div>
+  <details class="panel studio-account" id="studio-account">
+    <summary>Account settings</summary>
+    <form id="studio-delete-account" method="post">
+      <h2>Delete creator account</h2>
+      <p>Your account, channel, watch links and folders will be permanently deleted.</p>
+      <label for="studio-delete-password">Current password</label>
+      <input id="studio-delete-password" name="password" type="password" autocomplete="current-password" required>
+      <label class="studio-checkbox"><input name="confirm" type="checkbox" required> I want to permanently delete my VidLooma account.</label>
+      <button type="submit" class="studio-secondary">Delete my account</button>
+      <p id="studio-delete-status" role="status"></p>
+    </form>
+  </details>
   <p class="studio-legacy"><a href="/creator">Open legacy upload dashboard</a></p>
 </div>
 </section>
@@ -283,6 +300,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </section>
 <section class="panel" id="admin-videos" hidden>
 <h2>Admin · Uploaded videos</h2>
+<!-- moderation-link -->
 <p id="storage-summary" role="status"></p>
 <ul id="video-list"></ul>
 <button id="video-prev" type="button" hidden>Previous</button>
@@ -331,6 +349,26 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </div>
 </div>
 <p id="playback-status" role="status"></p>
+<details class="watch-safety" id="watch-safety" hidden>
+  <summary>Safety options</summary>
+  <button type="button" id="watch-block-channel" hidden>Block channel</button>
+  <form id="watch-report">
+    <label>Report <select name="target"><option value="video">This video</option><option value="channel">This channel</option></select></label>
+    <label>Reason <select name="reason" required>
+      <option value="">Choose a reason</option>
+      <option value="sexual-content">Sexual content</option>
+      <option value="child-safety">Child safety</option>
+      <option value="violence">Violence or threats</option>
+      <option value="harassment">Harassment or hate speech</option>
+      <option value="copyright">Copyright infringement</option>
+      <option value="spam">Spam or scams</option>
+      <option value="other">Other</option>
+    </select></label>
+    <label>Details (optional) <textarea name="details" rows="3" maxlength="500"></textarea></label>
+    <button type="submit">Send report</button>
+  </form>
+  <p id="watch-report-status" class="watch-meta" role="status"></p>
+</details>
 <a class="viewer-premium" id="watch-premium" href="/premium" referrerpolicy="same-origin">
   <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
   <span class="viewer-premium-arrow" aria-hidden="true">→</span>
@@ -356,6 +394,12 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
   <form method="dialog"><button>Skip preview</button></form>
 </dialog>
 </main>
+<footer class="site-policies" aria-label="VidLooma policies">
+  <a href="/privacy">Privacy policy</a>
+  <a href="/support">Support</a>
+  <a href="/account-deletion">Account deletion</a>
+  <a href="/community-guidelines">Community guidelines</a>
+</footer>
 <script>
 const find = id => document.getElementById(id);
 const path = location.pathname;
@@ -603,6 +647,50 @@ if (onWatch) {
   }
   shareVideo.addEventListener('click', () => shareWatchLink(path, find('share-status')));
   const id = path.slice(3);
+  const safety = find('watch-safety');
+  const reportForm = find('watch-report');
+  const reportStatus = find('watch-report-status');
+  const blockButton = find('watch-block-channel');
+  const blockStorageKey = 'vidlooma-blocked-channels';
+  const blockedChannels = new Set();
+  let channelId;
+  if (onExternalWatch && safety.hasAttribute('data-enabled')) {
+    try {
+      const stored = JSON.parse(localStorage.getItem(blockStorageKey) || '[]');
+      if (Array.isArray(stored)) stored.forEach(value => blockedChannels.add(value));
+    } catch { /* Browser storage is optional. */ }
+    blockButton.addEventListener('click', () => {
+      const updated = new Set(blockedChannels);
+      if (updated.has(channelId)) updated.delete(channelId);
+      else updated.add(channelId);
+      try {
+        localStorage.setItem(blockStorageKey, JSON.stringify([...updated]));
+        location.reload();
+      } catch {
+        reportStatus.textContent = 'This browser could not save your blocked channels.';
+      }
+    });
+    reportForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      const button = reportForm.querySelector('button');
+      button.disabled = true;
+      reportStatus.textContent = 'Sending report…';
+      try {
+        const response = await fetch('/api/share/' + id + '/report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-VidLooma-Action': 'report-video' },
+          body: JSON.stringify(Object.fromEntries(new FormData(reportForm))),
+        });
+        if (!response.ok) throw new Error((await response.json()).error || 'Could not send the report.');
+        reportForm.reset();
+        reportStatus.textContent = 'Report received.';
+      } catch (error) {
+        reportStatus.textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
   const viewCount = find('view-count');
   function showViews(views) {
     viewCount.textContent = new Intl.NumberFormat().format(views) + (views === 1 ? ' view' : ' views');
@@ -638,6 +726,21 @@ if (onWatch) {
       const creator = find('watch-creator');
       creator.hidden = !details.channelName;
       creator.querySelector('span').textContent = details.channelName || '';
+      if (safety.hasAttribute('data-enabled')) {
+        safety.hidden = false;
+        channelId = typeof details.channelId === 'string' ? details.channelId : undefined;
+        blockButton.hidden = !channelId;
+        reportForm.elements.target.querySelector('[value="channel"]').disabled = !channelId;
+        if (channelId && blockedChannels.has(channelId)) {
+          safety.open = true;
+          blockButton.textContent = 'Unblock channel';
+          find('watch-meta').textContent = 'You blocked this channel on this device.';
+          openVideo.parentElement.hidden = true;
+          androidCallout.hidden = true;
+          find('watch-premium').hidden = true;
+          return;
+        }
+      }
       find('watch-meta').textContent = details.createdAt
         ? 'Added ' + new Date(details.createdAt).toLocaleDateString()
         : 'Creator-hosted video';
@@ -867,6 +970,11 @@ async function loadVideos(offset) {
 }
 if (!find('admin-videos').hidden) loadVideos(0);
 if (onStudio) {
+  const accountPanel = find('studio-account');
+  const deleteAccount = find('studio-delete-account');
+  const deleteStatus = find('studio-delete-status');
+  const requestAccountDeletion = new URLSearchParams(location.search).get('account') === 'delete';
+  find('studio-account-link').addEventListener('click', () => { accountPanel.open = true; });
   const status = find('studio-status');
   const auth = find('studio-auth');
   const login = find('studio-login');
@@ -1081,9 +1189,14 @@ if (onStudio) {
       const wantsRegistration = location.pathname === '/studio/register';
       showAuthForm(registrationOpen && wantsRegistration);
       if (!registrationOpen && wantsRegistration) showStudioError(new Error('Creator registration is currently closed.'));
+      if (requestAccountDeletion && !status.textContent) status.textContent = 'Sign in to delete your creator account.';
     }
     if (session) {
       find('studio-channel').textContent = session.channel?.displayName || session.creator.displayName;
+      if (requestAccountDeletion) {
+        accountPanel.open = true;
+        accountPanel.scrollIntoView({ block: 'start' });
+      }
       offset = 0;
       await refreshFolders('');
       await refreshLibrary();
@@ -1193,6 +1306,32 @@ if (onStudio) {
       await refreshStudio();
     } catch (error) {
       showStudioError(error);
+    }
+  });
+  deleteAccount.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = deleteAccount.querySelector('button');
+    if (button.disabled || !deleteAccount.elements.confirm.checked) return;
+    button.disabled = true;
+    deleteStatus.textContent = 'Deleting your account…';
+    try {
+      await studioRequest('/account/delete', 'POST', { password: deleteAccount.elements.password.value });
+      studioSessionRevision++;
+      activeLinkPreview?.finish();
+      clearLinkResult();
+      listRevision++;
+      find('studio-videos').replaceChildren();
+      find('studio-library').hidden = true;
+      accountPanel.open = false;
+      history.replaceState(null, '', '/studio');
+      delete status.dataset.error;
+      status.textContent = 'Your creator account was deleted.';
+      await refreshStudio();
+    } catch (error) {
+      deleteStatus.textContent = error.message;
+    } finally {
+      deleteAccount.reset();
+      button.disabled = false;
     }
   });
   refreshStudio().catch(error => {

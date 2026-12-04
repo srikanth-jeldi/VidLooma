@@ -38,6 +38,15 @@ async function derivePassword(password, salt) {
   }
 }
 
+async function passwordMatches(password, verifier) {
+  const [scheme, saltValue, hashValue] = (verifier || '').split(':');
+  const valid = scheme === passwordScheme && /^[a-f0-9]{32}$/.test(saltValue) && /^[a-f0-9]{64}$/.test(hashValue);
+  const salt = valid ? Buffer.from(saltValue, 'hex') : Buffer.alloc(16);
+  const expected = valid ? Buffer.from(hashValue, 'hex') : Buffer.alloc(32);
+  const matches = timingSafeEqual(await derivePassword(password, salt), expected);
+  return valid && matches;
+}
+
 function sessionDigest(token) {
   return createHash('sha256').update(token).digest('hex');
 }
@@ -48,8 +57,9 @@ function makeSession(creatorId, now) {
   return {
     token, expiresAt,
     insert: {
-      sql: 'INSERT INTO creator_sessions (token_digest, creator_id, created_at_ms, expires_at_ms) VALUES (?, ?, ?, ?)',
-      params: [sessionDigest(token), creatorId, now, expiresAt],
+      sql: `INSERT INTO creator_sessions (token_digest, creator_id, created_at_ms, expires_at_ms)
+        SELECT ?, id, ?, ? FROM creators WHERE id = ? RETURNING creator_id`,
+      params: [sessionDigest(token), now, expiresAt, creatorId],
     },
     prune: { sql: 'DELETE FROM creator_sessions WHERE expires_at_ms <= ?', params: [now] },
   };
@@ -123,14 +133,10 @@ export function createCreatorAuth(db) {
         ${firstChannel}
         WHERE c.email = ?
       `, [email]);
-      const [scheme, saltValue, hashValue] = (row?.password_verifier || '').split(':');
-      const valid = scheme === passwordScheme && /^[a-f0-9]{32}$/.test(saltValue) && /^[a-f0-9]{64}$/.test(hashValue);
-      const salt = valid ? Buffer.from(saltValue, 'hex') : Buffer.alloc(16);
-      const expected = valid ? Buffer.from(hashValue, 'hex') : Buffer.alloc(32);
-      const matches = timingSafeEqual(await derivePassword(password, salt), expected);
-      if (!valid || !matches) return null;
+      if (!await passwordMatches(password, row?.password_verifier)) return null;
       const session = makeSession(row.creator_id, Date.now());
-      await db.batch([session.prune, session.insert]);
+      const [, inserted] = await db.batch([session.prune, session.insert]);
+      if (!inserted.results.length) return null;
       return { token: session.token, expiresAt: session.expiresAt, ...profile(row) };
     },
 
@@ -148,6 +154,54 @@ export function createCreatorAuth(db) {
     async revokeSession(token) {
       if (typeof token !== 'string' || !sessionTokenPattern.test(token)) return;
       await db.query('DELETE FROM creator_sessions WHERE token_digest = ?', [sessionDigest(token)]);
+    },
+
+    async deleteAccount(token, password) {
+      if (typeof token !== 'string' || !sessionTokenPattern.test(token)) {
+        throw new CreatorAuthError(401, 'Sign in to delete your creator account.');
+      }
+      if (!validPasswordSize(password)) throw new CreatorAuthError(403, 'Enter your current password.');
+
+      const digest = sessionDigest(token);
+      const [credential] = await db.query(`
+        SELECT p.password_verifier FROM creator_sessions AS s
+        JOIN creator_credentials AS p ON p.creator_id = s.creator_id
+        WHERE s.token_digest = ? AND s.expires_at_ms > ?
+      `, [digest, Date.now()]);
+      if (!credential) throw new CreatorAuthError(401, 'Sign in to delete your creator account.');
+      if (!await passwordMatches(password, credential.password_verifier)) {
+        throw new CreatorAuthError(403, 'The current password is incorrect.');
+      }
+
+      const confirmedAccount = `
+        FROM creators AS c
+        JOIN creator_sessions AS s ON s.creator_id = c.id
+        JOIN creator_credentials AS p ON p.creator_id = c.id
+        WHERE s.token_digest = ? AND s.expires_at_ms > ? AND p.password_verifier = ?
+      `;
+      const hasManagedStorage = `
+        (c.managed_allocated_bytes > 0 OR EXISTS (
+          SELECT 1 FROM media_items AS m JOIN channels AS ch ON ch.id = m.channel_id
+          WHERE ch.creator_id = c.id AND m.source_kind = 'r2'
+        ))
+      `;
+      const removableAccount = `SELECT c.id ${confirmedAccount} AND NOT ${hasManagedStorage}`;
+      const removableChannels = `SELECT id FROM channels WHERE creator_id IN (${removableAccount})`;
+      const params = [digest, Date.now(), credential.password_verifier];
+      const [, eligibility, , , , deleted] = await db.batch([
+        // The folder tree can contain nested parents in an arbitrary deletion order.
+        { sql: 'PRAGMA defer_foreign_keys = ON' },
+        { sql: `SELECT ${hasManagedStorage} AS storageBlocked ${confirmedAccount}`, params },
+        { sql: `DELETE FROM media_items WHERE channel_id IN (${removableChannels})`, params },
+        { sql: `DELETE FROM folders WHERE channel_id IN (${removableChannels})`, params },
+        { sql: `DELETE FROM channels WHERE creator_id IN (${removableAccount})`, params },
+        { sql: `DELETE FROM creators WHERE id IN (${removableAccount}) RETURNING id`, params },
+      ]);
+      if (deleted.results.length) return;
+      if (eligibility.results[0]?.storageBlocked) {
+        throw new CreatorAuthError(409, 'Remove your hosted media before deleting this account.');
+      }
+      throw new CreatorAuthError(401, 'Sign in to delete your creator account.');
     },
   };
 }

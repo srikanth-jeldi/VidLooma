@@ -6,11 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
 import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { policyPages } from './policy-pages.mjs';
 
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
 const page = await readFile(new URL('./index.html', import.meta.url));
 const premiumPage = await readFile(new URL('./premium.html', import.meta.url));
+const moderationPage = await readFile(new URL('./moderation.html', import.meta.url));
 const logo = await readFile(new URL('./vidlooma-white.png', import.meta.url));
 const visualAssets = new Map(await Promise.all([
   ['/studio.css', './studio.css', 'text/css; charset=utf-8'],
@@ -31,9 +33,15 @@ const playbackKey = cloud ? cloudKey : randomBytes(32);
 const storage = cloud ? await (await import('./cloud-storage.mjs')).connectStorage(process.env) : null;
 const creatorDb = (await import('./db/d1.mjs')).createD1Client(process.env);
 const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
+const moderationEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_MODERATION_ENABLED === '1';
 const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
   secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
   premiumEntitlements: process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1',
+  moderationEnabled, reportKey: cloudKey || playbackKey,
+});
+const publicPolicies = policyPages({
+  privacyEmail: process.env.VIDLOOMA_PRIVACY_EMAIL,
+  studioAvailable: Boolean(creatorSite), moderationEnabled,
 });
 const playbackSeconds = 3600;
 const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
@@ -493,6 +501,14 @@ const server = createServer(async (req, res) => {
   try {
     const { pathname: path, searchParams } = new URL(req.url, 'http://localhost');
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.method === 'GET' && publicPolicies.has(path)) {
+      return res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      }).end(publicPolicies.get(path));
+    }
     if (req.method === 'GET' && path === '/vidlooma-white.png') {
       return res.writeHead(200, { 'Content-Type': 'image/png' }).end(logo);
     }
@@ -518,6 +534,20 @@ const server = createServer(async (req, res) => {
     }
     const token = creatorToken(req);
     const signedIn = (creatorSessions.get(token) || 0) > Date.now();
+    if (moderationEnabled && path.startsWith('/api/admin/moderation/')) {
+      if (!signedIn) return respond(res, 401, { error: 'Sign in as administrator.' });
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      return await creatorSite(req, res, path, searchParams, { isModerator: true });
+    }
+    if (moderationEnabled && req.method === 'GET' && path === '/moderation') {
+      if (!signedIn) return redirect(res, '/creator');
+      return res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      }).end(moderationPage);
+    }
     if (req.method === 'GET' && path === '/api/admin/videos') {
       if (!signedIn) return respond(res, 401, { error: 'Sign in as administrator.' });
       const offset = Number(new URL(req.url, 'http://localhost').searchParams.get('offset') || 0);
@@ -611,6 +641,10 @@ const server = createServer(async (req, res) => {
       }
       if (androidPlayReady && (watch || sharedWatch)) {
         html = html.replace('id="watch-android"', 'id="watch-android" data-play-ready');
+      }
+      if (moderationEnabled) {
+        if (sharedWatch) html = html.replace('id="watch-safety"', 'id="watch-safety" data-enabled');
+        if (path === '/creator' && signedIn) html = html.replace('<!-- moderation-link -->', '<a class="action" href="/moderation">Open moderation queue</a>');
       }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }).end((uploadKey || googleEnabled) && path === '/creator'
         ? html.replace(

@@ -25,3 +25,9 @@ External media URLs go directly to the viewer's player. The backend stores the U
 ## Viewer Premium entitlements
 
 Apply `0005_viewer_premium.sql` before enabling `VIDLOOMA_PREMIUM_ENTITLEMENTS=1` on the backend. The signed-in account gets the Premium badge and ad-free viewing while its entitlement is current and has not been revoked. A verified billing integration must provision and update these records. Selecting a preview plan does not create an entitlement.
+
+## Shared-video moderation
+
+Apply `0006_shared_video_moderation.sql` to the D1 database before setting `VIDLOOMA_MODERATION_ENABLED=1` on Render. Test a Creator Studio watch link, report it from a viewer session, and confirm that a legacy upload administrator can hide and restore it from `/moderation`. Once a moderation action has hidden content, keep this setting enabled to continue enforcing the action.
+
+`/privacy`, `/support`, and `/account-deletion` are public. The privacy and support pages default to the publisher's public email. Configure `VIDLOOMA_PRIVACY_EMAIL` if a dedicated support inbox takes over. Do not put account credentials in public contact links.
