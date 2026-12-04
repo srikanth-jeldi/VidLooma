@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'premium_screen.dart';
+import 'watch_link.dart';
 
 class MobileVideoHome extends StatelessWidget {
   const MobileVideoHome({
@@ -16,6 +17,20 @@ class MobileVideoHome extends StatelessWidget {
   final VoidCallback? onOpenLink;
   final VoidCallback? onOpenFiles;
   final bool showAdPreviews;
+
+  Future<void> _openPage(
+    BuildContext context,
+    Future<void> Function() open,
+    String fallback,
+  ) async {
+    try {
+      await open();
+    } on PlatformException catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.message ?? fallback)));
+    }
+  }
 
   Future<void> _pasteLink(BuildContext context) async {
     final clipboard = await Clipboard.getData(Clipboard.kTextPlain);
@@ -234,6 +249,38 @@ class MobileVideoHome extends StatelessWidget {
               ),
               const SizedBox(height: 11),
               const _PremiumEntry(),
+              const SizedBox(height: 8),
+              TextButtonTheme(
+                data: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xffcbd2ec),
+                    minimumSize: const Size(0, 48),
+                  ),
+                ),
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => _openPage(
+                        context,
+                        openPrivacyPolicy,
+                        'Could not open the privacy policy.',
+                      ),
+                      icon: const Icon(Icons.privacy_tip_outlined, size: 18),
+                      label: const Text('Privacy Policy'),
+                    ),
+                    TextButton.icon(
+                      onPressed: () => _openPage(
+                        context,
+                        openSupport,
+                        'Could not open support.',
+                      ),
+                      icon: const Icon(Icons.help_outline, size: 18),
+                      label: const Text('Support'),
+                    ),
+                  ],
+                ),
+              ),
               if (showAdPreviews) ...[
                 const SizedBox(height: 23),
                 const _AdPreview(

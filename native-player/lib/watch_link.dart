@@ -26,6 +26,14 @@ Future<void> openWatchLink(Uri link) {
   return _watchChannel.invokeMethod<void>('open', {'uri': link.toString()});
 }
 
+Future<void> openPrivacyPolicy() {
+  return _watchChannel.invokeMethod<void>('openPrivacy');
+}
+
+Future<void> openSupport() {
+  return _watchChannel.invokeMethod<void>('openSupport');
+}
+
 class WatchLinkScreen extends StatefulWidget {
   const WatchLinkScreen({required this.link, super.key});
 

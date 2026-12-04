@@ -2,6 +2,7 @@ package com.vidlooma.vidlooma
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.Color
@@ -24,6 +25,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.webkit.WebViewCompat
@@ -157,8 +159,28 @@ class WatchVideoActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(player, false)
         player.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (!request.isForMainFrame) return false
                 val url = request.url.toString()
-                return request.isForMainFrame && url != PREMIUM_URL && !isWatchUrl(url)
+                val browserPage = when {
+                    url == SUPPORT_URL -> "support"
+                    url == ACCOUNT_DELETION_STUDIO_URL && view.url == ACCOUNT_DELETION_URL -> "account deletion"
+                    else -> null
+                }
+                if (browserPage != null && request.hasGesture()) {
+                    try {
+                        val browser = Intent(Intent.ACTION_VIEW, request.url)
+                            .addCategory(Intent.CATEGORY_BROWSABLE)
+                        startActivity(browser)
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(
+                            this@WatchVideoActivity,
+                            "No browser could open $browserPage.",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                    return true
+                }
+                return url !in WATCH_INFORMATION_URLS && !isWatchUrl(url)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -241,7 +263,12 @@ class WatchVideoActivity : Activity() {
             return
         }
         val player = webView
-        if (player?.url == PREMIUM_URL && player.canGoBack()) player.goBack() else finish()
+        val url = player?.url
+        if (player != null && url != null && url in WATCH_INFORMATION_URLS && player.canGoBack()) {
+            player.goBack()
+        } else {
+            finish()
+        }
     }
 
     @Deprecated("Handles the Back button on devices before Android 13")
@@ -268,7 +295,16 @@ class WatchVideoActivity : Activity() {
     companion object {
         private const val APP_WATCH_ORIGIN = "vidlooma://watch"
         private const val WEB_WATCH_ORIGIN = "https://vidlooma.onrender.com"
-        private const val PREMIUM_URL = "$WEB_WATCH_ORIGIN/premium"
+        const val PRIVACY_POLICY_URL = "$WEB_WATCH_ORIGIN/privacy"
+        const val SUPPORT_URL = "$WEB_WATCH_ORIGIN/support"
+        private const val ACCOUNT_DELETION_URL = "$WEB_WATCH_ORIGIN/account-deletion"
+        private const val ACCOUNT_DELETION_STUDIO_URL = "$WEB_WATCH_ORIGIN/studio?account=delete"
+        private val WATCH_INFORMATION_URLS = setOf(
+            "$WEB_WATCH_ORIGIN/premium",
+            PRIVACY_POLICY_URL,
+            ACCOUNT_DELETION_URL,
+            "$WEB_WATCH_ORIGIN/community-guidelines",
+        )
         private var webViewConfigured = false
         private val webViewStartupExecutor by lazy { Executors.newSingleThreadExecutor() }
         const val WATCH_URL = "com.vidlooma.vidlooma.WATCH_URL"

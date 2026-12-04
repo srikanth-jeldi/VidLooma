@@ -1,5 +1,6 @@
 package com.vidlooma.vidlooma
 
+import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -35,6 +36,22 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vidlooma/watch")
             .setMethodCallHandler { call, result ->
+                val informationPage = when (call.method) {
+                    "openPrivacy" -> WatchVideoActivity.PRIVACY_POLICY_URL to "the privacy policy"
+                    "openSupport" -> WatchVideoActivity.SUPPORT_URL to "support"
+                    else -> null
+                }
+                if (informationPage != null) {
+                    val (url, label) = informationPage
+                    val browser = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+                    try {
+                        startActivity(browser)
+                        result.success(null)
+                    } catch (_: ActivityNotFoundException) {
+                        result.error("browser", "No browser could open $label.", null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "open") {
                     result.notImplemented()
                     return@setMethodCallHandler

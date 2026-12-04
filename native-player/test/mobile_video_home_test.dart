@@ -4,6 +4,43 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vidlooma/mobile_video_home.dart';
 
 void main() {
+  testWidgets('opens fixed privacy and support pages from mobile home', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    addTearDown(controller.dispose);
+    const channel = MethodChannel('vidlooma/watch');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final requests = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      requests.add(call);
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MobileVideoHome(
+            linkController: controller,
+            onOpenLink: null,
+            onOpenFiles: null,
+            showAdPreviews: false,
+          ),
+        ),
+      ),
+    );
+    expect(requests, isEmpty);
+    for (final label in ['Privacy Policy', 'Support']) {
+      final button = find.text(label);
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+    expect(requests.map((call) => call.method), ['openPrivacy', 'openSupport']);
+    expect(requests.map((call) => call.arguments), everyElement(isNull));
+  });
+
   testWidgets('keeps link and local video actions usable on a narrow phone', (
     tester,
   ) async {
