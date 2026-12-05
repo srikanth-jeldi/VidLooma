@@ -33,6 +33,7 @@ class _AiExportDialogState extends State<_AiExportDialog> {
   bool _picking = false;
   bool _running = false;
   bool _cancelling = false;
+  bool _reduceNoise = false;
   String _status = '';
 
   bool get _busy => _picking || _running;
@@ -119,7 +120,13 @@ class _AiExportDialogState extends State<_AiExportDialog> {
       await script.writeAsString(await rootBundle.loadString(_scriptAsset));
       final process = await Process.start(
         node,
-        [script.path, _input!, output, _enhancer!],
+        [
+          script.path,
+          _input!,
+          output,
+          _enhancer!,
+          if (_reduceNoise) '--reduce-noise',
+        ],
         workingDirectory: workspace.path,
         environment: {'VIDLOOMA_ENHANCE_CANCEL': 'stdin'},
       );
@@ -133,6 +140,7 @@ class _AiExportDialogState extends State<_AiExportDialog> {
           .forEach((line) {
             if (<String>{
               'Extracting video frames…',
+              'Extracting frames and reducing noise…',
               'Enhancing frames with Real-ESRGAN…',
               'Encoding MP4…',
             }.contains(line)) {
@@ -270,6 +278,15 @@ class _AiExportDialogState extends State<_AiExportDialog> {
                   decoration: const InputDecoration(
                     labelText: 'Output filename',
                   ),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Reduce noise before upscaling'),
+                  subtitle: const Text('Light cleanup for grainy clips.'),
+                  value: _reduceNoise,
+                  onChanged: _busy
+                      ? null
+                      : (enabled) => setState(() => _reduceNoise = enabled),
                 ),
                 if (_running) ...[
                   const SizedBox(height: 16),

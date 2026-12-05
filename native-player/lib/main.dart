@@ -96,6 +96,36 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
+enum _SoundProfile {
+  original('Original', 'Play the original sound mix.', ''),
+  dialogue(
+    'Dialogue',
+    'Reduce low rumble and bring voices forward.',
+    'highpass=f=95,equalizer=f=2300:t=o:w=2:g=3.5,'
+        'alimiter=limit=0.93:level=false:latency=true',
+    androidFilter:
+        'equalizer=f=120:t=o:w=2.4:g=-4,equalizer=f=650:t=o:w=2:g=-1.5',
+  ),
+  night(
+    'Night',
+    'Soften loud peaks while keeping quiet passages easier to hear.',
+    'acompressor=threshold=0.125:ratio=3:attack=10:release=180:makeup=1.4:link=maximum,'
+        'alimiter=limit=0.89:level=false:latency=true',
+  );
+
+  const _SoundProfile(
+    this.label,
+    this.description,
+    this.filter, {
+    this.androidFilter,
+  });
+
+  final String label;
+  final String description;
+  final String filter;
+  final String? androidFilter;
+}
+
 class _PlayerScreenState extends State<PlayerScreen> {
   late final _player = Player();
   late final _controller = VideoController(_player);
@@ -105,6 +135,15 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _picking = false;
   bool _openingWatchLink = false;
   final _watchLink = TextEditingController();
+  final _soundSettings = ValueNotifier((
+    profile: _SoundProfile.original,
+    applying: false,
+  ));
+
+  // The bundled Android libmpv has an equalizer but no compressor or limiter.
+  Iterable<_SoundProfile> get _soundProfiles => Platform.isAndroid
+      ? const [_SoundProfile.original, _SoundProfile.dialogue]
+      : _SoundProfile.values;
 
   Future<void> _openWatchLink() async {
     if (_openingWatchLink) return;
@@ -431,6 +470,44 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
   }
 
+  Future<void> _applySoundProfile(_SoundProfile profile) async {
+    final native = _player.platform;
+    final current = _soundSettings.value;
+    if (native is! NativePlayer ||
+        current.applying ||
+        current.profile == profile) {
+      return;
+    }
+    _soundSettings.value = (profile: current.profile, applying: true);
+    var selected = current.profile;
+    try {
+      final previousFilter = await native.getProperty('af');
+      if (!mounted) return;
+      final filter = Platform.isAndroid
+          ? profile.androidFilter ?? profile.filter
+          : profile.filter;
+      await native.setProperty('af', filter.isEmpty ? '' : 'lavfi=[$filter]');
+      if (!mounted) return;
+      final applied = await native.getProperty('af');
+      if (filter.isEmpty
+          ? applied.isNotEmpty && applied != '[]'
+          : !applied.contains(filter)) {
+        if (mounted && applied != previousFilter) {
+          await native.setProperty(
+            'af',
+            previousFilter == '[]' ? '' : previousFilter,
+          );
+        }
+        throw StateError('Audio filter was not applied');
+      }
+      selected = profile;
+    } catch (_) {
+      _showError('This sound profile is unavailable on this device.');
+    } finally {
+      if (mounted) _soundSettings.value = (profile: selected, applying: false);
+    }
+  }
+
   Future<void> _closeMedia() async {
     await _player.stop();
     if (mounted)
@@ -496,7 +573,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 menuChildren: [
                   MenuItemButton(
                     onPressed: loaded ? _showSettings : null,
-                    child: const Text('Volume and audio tracks…'),
+                    child: const Text('Volume, sound profiles and tracks…'),
                   ),
                   MenuItemButton(
                     onPressed: loaded ? () => _player.setVolume(0) : null,
@@ -602,6 +679,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _watchLink.dispose();
+    _soundSettings.dispose();
     unawaited(_errors.cancel());
     unawaited(_trimPreview?.cancel());
     unawaited(_player.dispose());
@@ -743,6 +821,36 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   );
                 },
               ),
+              if (_player.platform is NativePlayer) ...[
+                const SizedBox(height: 8),
+                _settingsLabel('Sound profile'),
+                ValueListenableBuilder(
+                  valueListenable: _soundSettings,
+                  builder: (context, settings, _) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            for (final profile in _soundProfiles)
+                              ChoiceChip(
+                                label: Text(profile.label),
+                                selected: settings.profile == profile,
+                                onSelected: settings.applying
+                                    ? null
+                                    : (_) => _applySoundProfile(profile),
+                              ),
+                          ],
+                        ),
+                        Text(settings.profile.description),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               _settingsLabel('Playback speed'),
               const SizedBox(height: 6),

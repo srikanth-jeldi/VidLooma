@@ -91,7 +91,7 @@ async function validateFrames(directory, count) {
   }
 }
 
-async function enhance(input, output, executable) {
+async function enhance(input, output, executable, reduceNoise) {
   if (extname(output).toLowerCase() !== '.mp4') {
     throw new Error('Choose a new output filename with an .mp4 extension.');
   }
@@ -126,11 +126,12 @@ async function enhance(input, output, executable) {
     const enhanced = join(work, 'enhanced');
     await Promise.all([mkdir(frames), mkdir(enhanced)]);
     const framePattern = directory => join(directory.replaceAll('%', '%%'), '%06d.png');
-    console.error('Extracting video frames…');
+    console.error(reduceNoise ? 'Extracting frames and reducing noise…' : 'Extracting video frames…');
+    const frameFilters = reduceNoise ? ['-vf', 'hqdn3d=2:1.5:3:2.25'] : [];
     await run('ffmpeg', [
       '-hide_banner', '-loglevel', 'error', '-nostdin', '-xerror', '-protocol_whitelist', 'file',
       '-format_whitelist', inputFormats, '-i', input, '-map', '0:V:0',
-      '-frames:v', String(video.frameCount + 1), '-fps_mode', 'passthrough', framePattern(frames),
+      ...frameFilters, '-frames:v', String(video.frameCount + 1), '-fps_mode', 'passthrough', framePattern(frames),
     ], 'Frame extraction');
     await validateFrames(frames, video.frameCount);
 
@@ -168,8 +169,9 @@ async function enhance(input, output, executable) {
 }
 
 const args = process.argv.slice(2);
-const usage = 'Usage: node enhance-video.mjs INPUT OUTPUT.mp4 PATH_TO_REALESRGAN_EXE';
-if (args.length !== 3) {
+const reduceNoise = args.length === 4 && args[3] === '--reduce-noise';
+const usage = 'Usage: node enhance-video.mjs INPUT OUTPUT.mp4 PATH_TO_REALESRGAN_EXE [--reduce-noise]';
+if (args.length !== 3 && !reduceNoise) {
   console.error(usage);
   process.exitCode = 1;
 } else {
@@ -178,7 +180,8 @@ if (args.length !== 3) {
     if (process.env.VIDLOOMA_ENHANCE_CANCEL === 'stdin') {
       process.stdin.once('data', () => cancellation.abort(new Error('Enhancement canceled.')));
     }
-    await enhance(...args.map(path => resolve(path)));
+    const [input, output, executable] = args.slice(0, 3).map(path => resolve(path));
+    await enhance(input, output, executable, reduceNoise);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;
