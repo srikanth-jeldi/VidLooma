@@ -31,3 +31,7 @@ Apply `0005_viewer_premium.sql` before enabling `VIDLOOMA_PREMIUM_ENTITLEMENTS=1
 Apply `0006_shared_video_moderation.sql` to the D1 database before setting `VIDLOOMA_MODERATION_ENABLED=1` on Render. Test a Creator Studio watch link, report it from a viewer session, and confirm that a legacy upload administrator can hide and restore it from `/moderation`. Once a moderation action has hidden content, keep this setting enabled to continue enforcing the action.
 
 `/privacy`, `/support`, and `/account-deletion` are public. The privacy and support pages default to the publisher's public email. Configure `VIDLOOMA_PRIVACY_EMAIL` if a dedicated support inbox takes over. Do not put account credentials in public contact links.
+
+## Creator-supplied playback qualities
+
+Apply `0007_external_video_qualities.sql` before setting `VIDLOOMA_VIDEO_QUALITIES=1`. In Creator Studio, a new share link can include optional direct HTTPS MP4 or WebM URLs for 240p, 360p, 720p, 1080p, 4K and 8K encodes of the same video. VidLooma stores the supplied links. Use the configured media host to produce and serve the encodes. Player compatibility depends on the viewer's device and codecs.

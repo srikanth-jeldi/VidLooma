@@ -34,10 +34,11 @@ const storage = cloud ? await (await import('./cloud-storage.mjs')).connectStora
 const creatorDb = (await import('./db/d1.mjs')).createD1Client(process.env);
 const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
 const moderationEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_MODERATION_ENABLED === '1';
+const qualityEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_VIDEO_QUALITIES === '1';
 const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
   secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
   premiumEntitlements: process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1',
-  moderationEnabled, reportKey: cloudKey || playbackKey,
+  moderationEnabled, qualityEnabled, reportKey: cloudKey || playbackKey,
 });
 const publicPolicies = policyPages({
   privacyEmail: process.env.VIDLOOMA_PRIVACY_EMAIL,
@@ -631,6 +632,7 @@ const server = createServer(async (req, res) => {
           .replace('<!-- studio-style -->', '<link rel="stylesheet" href="/studio.css">')
           .replace('data-studio-src=', 'src=')
           .replace('class="creator-entry" href="/creator">Creator sign-in', 'class="creator-entry" href="/">Viewer home');
+        if (qualityEnabled) html = html.replace('id="studio-quality-sources" hidden', 'id="studio-quality-sources"');
       } else if (creatorSite) {
         html = html.replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"');
       }

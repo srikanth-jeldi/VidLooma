@@ -20,12 +20,12 @@ function json(res, status, data) {
   return res.end(JSON.stringify(data));
 }
 
-async function readForm(req) {
+async function readForm(req, maxBytes = 8192) {
   if (req.headers['content-type'] !== 'application/json') {
     throw new CreatorAuthError(415, 'Send JSON form data.');
   }
   const size = Number(req.headers['content-length']);
-  if (!Number.isInteger(size) || size < 2 || size > 8192) {
+  if (!Number.isInteger(size) || size < 2 || size > maxBytes) {
     throw new CreatorAuthError(400, 'Invalid form size.');
   }
   const chunks = [];
@@ -40,13 +40,14 @@ async function readForm(req) {
 }
 
 export function createCreatorSite(db, {
-  secure, inviteCode, premiumEntitlements = false, moderationEnabled = false, reportKey = randomBytes(32),
+  secure, inviteCode, premiumEntitlements = false, moderationEnabled = false, qualityEnabled = false,
+  reportKey = randomBytes(32),
 }) {
   const accounts = createCreatorAuth(db);
-  const media = createExternalMedia(db);
+  const media = createExternalMedia(db, { qualityEnabled, moderationEnabled });
   const folders = createCreatorFolders(db);
   const moderation = moderationEnabled ? createModeration(db, { reportKey }) : null;
-  const publicMedia = moderation?.publicMedia ?? media.publicExternalMedia;
+  const publicMedia = media.publicExternalMedia;
   let authWindowEnds = 0;
   let authAttempts = 0;
   let authInProgress = 0;
@@ -217,7 +218,7 @@ export function createCreatorSite(db, {
         return json(res, 200, { videos: rows.slice(0, 50), hasMore: rows.length > 50 });
       }
       if (path === '/api/studio/videos' && req.method === 'POST') {
-        const input = await readForm(req);
+        const input = await readForm(req, qualityEnabled ? 20000 : 8192);
         if (input.playbackPermission !== true) {
           return json(res, 400, { error: 'Confirm permission to share and play this video.' });
         }

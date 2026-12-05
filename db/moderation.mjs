@@ -1,25 +1,12 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { CreatorAuthError } from './creator-auth.mjs';
+import { visibleExternalVideo } from './external-media.mjs';
 
 const reportReasons = new Set([
   'sexual-content', 'child-safety', 'violence', 'harassment', 'copyright', 'spam', 'other',
 ]);
-const publicVideo = `m.source_kind = 'external' AND m.status = 'ready'
-  AND m.moderation_hidden_at_ms IS NULL AND channel.moderation_hidden_at_ms IS NULL
-  AND (m.expires_at_ms IS NULL OR m.expires_at_ms > ?)`;
-
 export function createModeration(db, { reportKey = randomBytes(32) } = {}) {
   return {
-    async publicMedia(mediaId) {
-      const [video] = await db.query(`
-        SELECT m.id, m.title, m.source_locator AS sourceUrl, m.created_at_ms AS createdAt,
-          m.mime_type AS mimeType, channel.display_name AS channelName, channel.id AS channelId
-        FROM media_items AS m JOIN channels AS channel ON channel.id = m.channel_id
-        WHERE m.id = ? AND ${publicVideo}
-      `, [mediaId, Date.now()]);
-      return video || null;
-    },
-
     async report(mediaId, { target = 'video', reason, details = '' }, viewerId) {
       if (!['video', 'channel'].includes(target) || !reportReasons.has(reason) ||
           typeof details !== 'string' || details.length > 500) {
@@ -35,7 +22,7 @@ export function createModeration(db, { reportKey = randomBytes(32) } = {}) {
         SELECT ?, ?, channel.id, CASE WHEN ? = 'video' THEN m.id END,
           CASE WHEN ? = 'channel' THEN m.id END, ?, ?, ?, ?
         FROM media_items AS m JOIN channels AS channel ON channel.id = m.channel_id
-        WHERE m.id = ? AND ${publicVideo}
+        WHERE m.id = ? AND ${visibleExternalVideo}
           AND (SELECT count(*) FROM moderation_reports WHERE reporter_key = ? AND created_at_ms >= ?) < 40
           AND (SELECT count(*) FROM moderation_reports WHERE created_at_ms >= ?) < 100
         ON CONFLICT(target, target_id, reporter_key, utc_day) DO NOTHING
@@ -51,7 +38,7 @@ export function createModeration(db, { reportKey = randomBytes(32) } = {}) {
             AND reporter_key = ? AND utc_day = ?
         ) AS duplicate
         FROM media_items AS m JOIN channels AS channel ON channel.id = m.channel_id
-        WHERE m.id = ? AND ${publicVideo}
+        WHERE m.id = ? AND ${visibleExternalVideo}
       `, [target, target, reporterKey, Math.floor(now / 86_400_000), mediaId, now]);
       if (!available) throw new CreatorAuthError(404, 'Video unavailable.');
       if (!available.duplicate) throw new CreatorAuthError(429, 'Too many reports. Try again later.');

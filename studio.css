@@ -287,3 +287,6 @@ body.studio-page {
 .studio-account summary { cursor: pointer; font-weight: 700; padding-block: 4px; }
 .studio-account form { max-width: 480px; margin-top: 16px; }
 #studio-delete-status:empty { display: none; }
+.studio-video-qualities { padding: 12px; border: 1px solid #a499bb; border-radius: 10px; color: #412b5a; }
+.studio-video-qualities summary { cursor: pointer; font-weight: 700; }
+.studio-video-qualities p { margin: 10px 0; font-size: .87rem; }

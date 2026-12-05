@@ -36,8 +36,28 @@ function readSource(input) {
 }
 
 const fields = `m.id, m.title, m.source_locator AS sourceUrl, m.created_at_ms AS createdAt, m.mime_type AS mimeType`;
+export const publicExternalVideo = `m.source_kind = 'external' AND m.status = 'ready'
+  AND (m.expires_at_ms IS NULL OR m.expires_at_ms > ?)`;
+export const visibleExternalVideo = `${publicExternalVideo}
+  AND m.moderation_hidden_at_ms IS NULL AND channel.moderation_hidden_at_ms IS NULL`;
+const qualityHeights = new Set(['240', '360', '720', '1080', '2160', '4320']);
 
-export function createExternalMedia(db) {
+function readQualities(input) {
+  if (input === undefined) return [];
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new CreatorAuthError(400, 'Choose valid video qualities.');
+  }
+  return Object.entries(input).map(([height, url]) => {
+    if (!qualityHeights.has(height)) throw new CreatorAuthError(400, 'Choose a supported video quality.');
+    const source = readSource(url);
+    if (!['video/mp4', 'video/webm'].includes(source.mimeType)) {
+      throw new CreatorAuthError(400, 'Quality links must point to an MP4 or WebM file.');
+    }
+    return { height: Number(height), ...source };
+  });
+}
+
+export function createExternalMedia(db, { qualityEnabled = false, moderationEnabled = false } = {}) {
   return {
     async listExternalMedia(creatorId, { folderId, offset = 0 } = {}) {
       const folderFilter = folderId === null ? ' AND m.folder_id IS NULL'
@@ -51,20 +71,29 @@ export function createExternalMedia(db) {
       `, params);
     },
 
-    async addExternalMedia(creatorId, { title: inputTitle, sourceUrl: inputSource, playbackPermission }) {
+    async addExternalMedia(creatorId, {
+      title: inputTitle, sourceUrl: inputSource, playbackPermission, qualitySources: inputQualities,
+    }) {
       const title = typeof inputTitle === 'string' ? inputTitle.trim() : '';
       if (!title || title.length > 240) throw new CreatorAuthError(400, 'Enter a title up to 240 characters.');
       if (playbackPermission !== true) {
         throw new CreatorAuthError(400, 'Confirm you have permission to share and play this video.');
       }
       const { sourceUrl, mimeType } = readSource(inputSource);
+      if (!qualityEnabled && inputQualities !== undefined) {
+        throw new CreatorAuthError(400, 'Additional video qualities are currently unavailable.');
+      }
+      const qualitySources = readQualities(inputQualities);
       const id = randomUUID();
       const createdAt = Date.now();
+      const qualityColumn = qualityEnabled ? ', quality_sources' : '';
+      const qualityValue = qualityEnabled ? ', ?' : '';
+      const qualityParams = qualityEnabled ? [qualitySources.length ? JSON.stringify(qualitySources) : null] : [];
       const [media] = await db.query(`
-        INSERT INTO media_items (id, channel_id, title, source_kind, source_locator, mime_type, created_at_ms, playback_permission_at_ms)
-        SELECT ?, id, ?, 'external', ?, ?, ?, ? FROM channels WHERE creator_id = ? ORDER BY id LIMIT 1
+        INSERT INTO media_items (id, channel_id, title, source_kind, source_locator, mime_type, created_at_ms, playback_permission_at_ms${qualityColumn})
+        SELECT ?, id, ?, 'external', ?, ?, ?, ?${qualityValue} FROM channels WHERE creator_id = ? ORDER BY id LIMIT 1
         RETURNING id
-      `, [id, title, sourceUrl, mimeType, createdAt, createdAt, creatorId]);
+      `, [id, title, sourceUrl, mimeType, createdAt, createdAt, ...qualityParams, creatorId]);
       if (!media) throw new CreatorAuthError(404, 'Creator channel is unavailable.');
       return { id, title, sourceUrl, mimeType, createdAt };
     },
@@ -80,14 +109,17 @@ export function createExternalMedia(db) {
     },
 
     async publicExternalMedia(mediaId) {
+      const channelField = moderationEnabled ? ', channel.id AS channelId' : '';
+      const qualityField = qualityEnabled ? ', m.quality_sources AS storedQualities' : '';
       const [media] = await db.query(`
-        SELECT ${fields}, channel.display_name AS channelName
+        SELECT ${fields}, channel.display_name AS channelName${channelField}${qualityField}
         FROM media_items AS m
         JOIN channels AS channel ON channel.id = m.channel_id
-        WHERE m.id = ? AND m.source_kind = 'external' AND m.status = 'ready'
-          AND (m.expires_at_ms IS NULL OR m.expires_at_ms > ?)
+        WHERE m.id = ? AND ${moderationEnabled ? visibleExternalVideo : publicExternalVideo}
       `, [mediaId, Date.now()]);
-      return media || null;
+      if (!media) return null;
+      const { storedQualities, ...details } = media;
+      return storedQualities ? { ...details, qualitySources: JSON.parse(storedQualities) } : details;
     },
   };
 }

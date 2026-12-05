@@ -89,6 +89,10 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 .site-policies{display:flex;flex-wrap:wrap;gap:10px 18px;max-width:1040px;margin:24px auto;color:#c2bbd5;font-size:.88rem}
 .site-policies a{color:inherit;text-underline-offset:.2em}
 .site-policies a:hover{color:#f4eeff}
+#watch-quality-panel{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:14px;padding:12px 16px;border:1px solid #57466e;border-radius:12px;background:#211830}
+#watch-quality-panel select{min-height:44px;border:1px solid #78628e;border-radius:8px;background:#181324;color:#f3eefb;padding:6px 10px;font:inherit}
+#watch-quality-status{flex-basis:100%}
+#watch-quality-status:empty{display:none}
 </style>
 <!-- studio-style -->
 <!-- viewer-style -->
@@ -191,6 +195,18 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
         <label>Direct HTTPS video URL <input name="sourceUrl" type="url" required maxlength="2048" placeholder="https://example.com/video.mp4"></label>
         <label class="studio-checkbox"><input name="playbackPermission" type="checkbox" required> I have permission to share this video and agree to VidLooma’s community guidelines.</label>
         <a class="studio-guidelines" href="/community-guidelines" target="_blank" rel="noopener">Read the community guidelines</a>
+        <details class="studio-video-qualities" id="studio-quality-sources" hidden>
+          <summary>Additional video qualities</summary>
+          <p>Add optional HTTPS MP4 or WebM links to different resolutions of the same video.</p>
+          <div class="studio-form-pair">
+            <label>240p <input type="url" data-quality-height="240" maxlength="2048"></label>
+            <label>360p <input type="url" data-quality-height="360" maxlength="2048"></label>
+            <label>720p <input type="url" data-quality-height="720" maxlength="2048"></label>
+            <label>1080p <input type="url" data-quality-height="1080" maxlength="2048"></label>
+            <label>4K <input type="url" data-quality-height="2160" maxlength="2048"></label>
+            <label>8K <input type="url" data-quality-height="4320" maxlength="2048"></label>
+          </div>
+        </details>
       </div>
       <button class="studio-primary" type="submit">Create share link</button>
       <aside class="studio-test-ad studio-test-ad-countdown" id="studio-link-preview" aria-labelledby="studio-preview-title" hidden>
@@ -349,6 +365,11 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </div>
 </div>
 <p id="playback-status" role="status"></p>
+<div id="watch-quality-panel" hidden>
+  <label for="watch-quality">Video quality</label>
+  <select id="watch-quality"><option value="original">Original</option></select>
+  <p id="watch-quality-status" class="watch-meta" role="status"></p>
+</div>
 <details class="watch-safety" id="watch-safety" hidden>
   <summary>Safety options</summary>
   <button type="button" id="watch-block-channel" hidden>Block channel</button>
@@ -489,6 +510,11 @@ function addPlayerTools(video, status) {
         <button type="button" data-mute>Mute</button>
       </div>
       <div class="magic-row"><label>Volume <input type="range" data-volume min="0" max="1" step="0.05" value="1"></label></div>
+      <div class="magic-row" data-sound-row hidden><label>Sound <select data-sound>
+        <option value="original">Original</option><option value="dialogue">Clear dialogue</option>
+        <option value="even">Even volume</option>
+      </select></label></div>
+      <p class="watch-meta" data-sound-status role="status" hidden></p>
       <div class="magic-row"><label>Speed <select data-speed>
         <option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option>
         <option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option>
@@ -501,6 +527,7 @@ function addPlayerTools(video, status) {
   const progress = get('progress');
   const volume = get('volume');
   const play = get('play');
+  const audio = localPlayerAudio(video, get, updateVolume);
   let timer;
   function setMenu(open) {
     panel.hidden = !open;
@@ -531,9 +558,13 @@ function addPlayerTools(video, status) {
   function setVolume(level) {
     const next = Math.max(0, Math.min(1, level));
     video.volume = next;
-    video.muted = next === 0;
-    volume.value = video.volume;
+    audio.setMuted(next === 0);
+    updateVolume();
     if (Math.abs(video.volume - next) > 0.01) status.textContent = 'Use your device volume buttons.';
+  }
+  function updateVolume() {
+    volume.value = video.volume;
+    get('mute').textContent = audio.isMuted() ? 'Unmute' : 'Mute';
   }
   play.onclick = async () => {
     if (!video.paused) return video.pause();
@@ -545,7 +576,7 @@ function addPlayerTools(video, status) {
   get('down').onclick = () => setVolume(video.volume - 0.1);
   get('up').onclick = () => setVolume(video.volume + 0.1);
   volume.oninput = () => setVolume(Number(volume.value));
-  get('mute').onclick = () => { video.muted = !video.muted; };
+  get('mute').onclick = () => { audio.setMuted(!audio.isMuted()); updateVolume(); };
   get('speed').onchange = event => { video.playbackRate = Number(event.target.value); };
   menu.onclick = () => { setMenu(panel.hidden); showControls(); };
   get('close').onclick = () => { setMenu(false); menu.focus(); showControls(); };
@@ -584,12 +615,119 @@ function addPlayerTools(video, status) {
   for (const event of ['play', 'pause', 'ended']) {
     video.addEventListener(event, () => { play.textContent = video.paused ? 'Play' : 'Pause'; showControls(); });
   }
-  video.addEventListener('volumechange', () => {
-    volume.value = video.volume;
-    get('mute').textContent = video.muted ? 'Unmute' : 'Mute';
-  });
+  video.addEventListener('volumechange', updateVolume);
   updateProgress();
   video.controls = false;
+}
+
+function localPlayerAudio(video, get, updateControls) {
+  let active;
+  const isMuted = () => active ? active.muted : video.muted;
+  function adjustOutput() {
+    if (active) active.output.gain.setTargetAtTime(
+      active.muted ? 0 : video.volume * active.headroom, active.context.currentTime, 0.01,
+    );
+  }
+  const controls = {
+    isMuted,
+    setMuted(muted) {
+      if (active) { active.muted = muted; adjustOutput(); }
+      else video.muted = muted;
+    },
+  };
+  // Managed streams can redirect to cloud storage. Capture only local files.
+  if (video.id !== 'local-video' || !window.AudioContext || !video.captureStream) return controls;
+  const picker = get('sound');
+  const feedback = get('sound-status');
+  let pending;
+  get('sound-row').hidden = false;
+
+  function reset() {
+    if (pending) { pending.close().catch(() => {}); pending = undefined; }
+    if (active) {
+      const { context, stream, muted } = active;
+      active = undefined;
+      stream.getTracks().forEach(track => track.stop());
+      context.close().catch(() => {});
+      video.muted = muted;
+    }
+    picker.value = 'original';
+    picker.disabled = false;
+    feedback.hidden = true;
+    updateControls();
+  }
+
+  function applyPreset(preset) {
+    const dialogue = preset === 'dialogue';
+    active.cut.frequency.value = dialogue ? 135 : 30;
+    active.voice.gain.value = dialogue ? 3 : 0;
+    active.compressor.threshold.value = dialogue ? -18 : -25;
+    active.compressor.ratio.value = dialogue ? 2 : 3;
+    active.headroom = dialogue ? 0.7 : 1;
+    adjustOutput();
+  }
+
+  async function enable(preset) {
+    let context;
+    let stream;
+    let timeout;
+    const original = video.currentSrc;
+    picker.disabled = true;
+    try {
+      if (!original.startsWith('blob:')) throw new Error();
+      context = pending = new AudioContext();
+      await Promise.race([context.resume(), new Promise((_, reject) => {
+        timeout = setTimeout(reject, 1500);
+      })]);
+      if (pending !== context || original !== video.currentSrc || context.state !== 'running') throw new Error();
+      stream = video.captureStream();
+      stream.getVideoTracks().forEach(track => track.stop());
+      const track = stream.getAudioTracks().find(item => item.readyState === 'live');
+      if (!track) throw new Error();
+      const source = context.createMediaStreamSource(new MediaStream([track]));
+      const cut = context.createBiquadFilter();
+      const voice = context.createBiquadFilter();
+      const compressor = context.createDynamicsCompressor();
+      const output = context.createGain();
+      cut.type = 'highpass';
+      voice.type = 'peaking';
+      voice.frequency.value = 2300;
+      compressor.knee.value = 15;
+      compressor.attack.value = 0.008;
+      compressor.release.value = 0.25;
+      output.gain.value = 0;
+      source.connect(cut).connect(voice).connect(compressor).connect(output).connect(context.destination);
+      pending = undefined;
+      active = { context, stream, cut, voice, compressor, output, muted: video.muted };
+      const restore = () => { if (active?.context === context) reset(); };
+      context.addEventListener('statechange', () => { if (context.state !== 'running') restore(); });
+      track.addEventListener('ended', restore, { once: true });
+      video.muted = true;
+      applyPreset(preset);
+    } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      if (!context || pending === context || active?.context === context) {
+        reset();
+        feedback.textContent = 'Sound effects are unavailable for this file.';
+        feedback.hidden = false;
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (!pending) picker.disabled = false;
+    }
+  }
+
+  picker.onchange = () => {
+    feedback.hidden = true;
+    const preset = picker.value;
+    if (preset === 'original') reset();
+    else if (active) applyPreset(preset);
+    else void enable(preset);
+  };
+  video.addEventListener('volumechange', adjustOutput);
+  for (const event of ['emptied', 'ended', 'error']) video.addEventListener(event, reset);
+  window.addEventListener('pagehide', reset);
+  return controls;
 }
 
 if (onWatch) {
@@ -597,8 +735,10 @@ if (onWatch) {
   find('player').hidden = false;
   find('local-player').hidden = true;
   const video = find('video');
+  let switchingQuality = false;
   video.addEventListener('contextmenu', event => event.preventDefault());
   video.addEventListener('error', () => {
+    if (switchingQuality) return;
     find('playback-status').textContent = 'This video is unavailable or cannot play in this browser.';
   });
   addPlayerTools(video, find('playback-status'));
@@ -710,6 +850,68 @@ if (onWatch) {
   const unlockForm = find('unlock-video');
   const mediaPath = '/media/' + id;
   let playbackUrl = mediaPath;
+  const qualitySelect = find('watch-quality');
+  const qualityStatus = find('watch-quality-status');
+  const qualityUrls = new Map();
+  let selectedQuality = 'original';
+
+  function loadQuality(url, position, rate) {
+    return new Promise((resolve, reject) => {
+      function finish(error) {
+        clearTimeout(timeout);
+        video.removeEventListener('loadedmetadata', loaded);
+        video.removeEventListener('error', failed);
+        if (error) reject(error);
+        else resolve();
+      }
+      function loaded() {
+        try {
+          if (position > 0) {
+            const limit = Number.isFinite(video.duration) ? Math.max(0, video.duration - 0.05) : position;
+            video.currentTime = Math.min(position, limit);
+          }
+          video.playbackRate = rate;
+          finish();
+        } catch (error) { finish(error); }
+      }
+      function failed() { finish(new Error('Video quality unavailable.')); }
+      const timeout = setTimeout(failed, 12000);
+      video.addEventListener('loadedmetadata', loaded);
+      video.addEventListener('error', failed);
+      video.src = url;
+      video.load();
+    });
+  }
+
+  qualitySelect.addEventListener('change', async () => {
+    const quality = qualitySelect.value;
+    const url = qualityUrls.get(quality);
+    if (!url || quality === selectedQuality || switchingQuality || !video.getAttribute('src')) return;
+    switchingQuality = true;
+    qualitySelect.disabled = true;
+    qualityStatus.textContent = 'Switching quality…';
+    find('playback-status').textContent = '';
+    const { currentTime, playbackRate, paused } = video;
+    try {
+      await loadQuality(url, currentTime, playbackRate);
+      playbackUrl = url;
+      selectedQuality = quality;
+      qualityStatus.textContent = '';
+    } catch {
+      qualitySelect.value = selectedQuality;
+      try {
+        await loadQuality(playbackUrl, currentTime, playbackRate);
+        qualityStatus.textContent = 'That quality was unavailable. The previous quality was restored.';
+      } catch {
+        qualityStatus.textContent = 'The video connection was lost. Reload the watch link to try again.';
+        return;
+      }
+    } finally {
+      switchingQuality = false;
+      qualitySelect.disabled = false;
+    }
+    if (!paused) video.play().catch(() => { find('playback-status').textContent = 'Tap play to resume.'; });
+  });
   const loadWatch = () => fetch(onExternalWatch ? '/api/share/' + id : mediaPath + '/info').then(async response => {
     const details = await response.json();
     androidCallout.hidden = !onAndroid || (!response.ok && !details.passwordRequired);
@@ -744,6 +946,14 @@ if (onWatch) {
       find('watch-meta').textContent = details.createdAt
         ? 'Added ' + new Date(details.createdAt).toLocaleDateString()
         : 'Creator-hosted video';
+      if (details.qualitySources?.length) {
+        qualityUrls.set('original', playbackUrl);
+        const labels = { 2160: '4K (2160p)', 4320: '8K (4320p)' };
+        for (const { height, sourceUrl } of details.qualitySources) {
+          qualityUrls.set(String(height), sourceUrl);
+          qualitySelect.add(new Option(labels[height] ?? height + 'p', height));
+        }
+      }
     } else {
       find('watch-meta').textContent = (details.size / 1024 ** 2).toFixed(1) + ' MB · Added '
         + new Date(details.uploadedAt).toLocaleDateString();
@@ -786,6 +996,7 @@ if (onWatch) {
     find('watch-premium').hidden = true;
     countdownReady.hidden = true;
     video.src = playbackUrl;
+    find('watch-quality-panel').hidden = qualityUrls.size < 2;
     video.play().catch(() => { find('playback-status').textContent = 'Tap play to start the video.'; });
   });
 }
@@ -1219,6 +1430,9 @@ if (onStudio) {
         if (route === '/videos') {
           clearLinkResult();
           data.playbackPermission = form.elements.playbackPermission.checked;
+          const qualitySources = Object.fromEntries([...form.querySelectorAll('[data-quality-height]')]
+            .filter(input => input.value.trim()).map(input => [input.dataset.qualityHeight, input.value.trim()]));
+          if (Object.keys(qualitySources).length) data.qualitySources = qualitySources;
           status.textContent = 'Creating your share link…';
           preview = activeLinkPreview = beginLinkPreview();
         }
