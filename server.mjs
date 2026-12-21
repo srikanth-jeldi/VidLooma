@@ -430,6 +430,7 @@ async function videoEntries() {
 }
 
 const viewUpdates = new Map();
+const deletingVideos = new Set();
 
 async function getViews(id) {
   if (storage) return storage.views(id);
@@ -442,9 +443,14 @@ async function getViews(id) {
 }
 
 async function countView(id) {
-  if (storage) return storage.countView(id);
+  if (deletingVideos.has(id)) return 'missing';
   const previous = viewUpdates.get(id) || Promise.resolve();
   const update = previous.catch(() => {}).then(async () => {
+    // Register the whole read/write operation before deletion can start.
+    const info = await videoInfo(id);
+    if (!info) return 'missing';
+    if (Date.now() >= expirationTime(info)) return 'expired';
+    if (storage) return storage.countView(id);
     const views = (await getViews(id)) + 1;
     const staging = new URL(id + '.views.part', folder);
     await writeFile(staging, String(views));
@@ -514,7 +520,6 @@ async function serveMedia(req, res, id, accessExpiresAt) {
 }
 
 const idPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const deletingVideos = new Set();
 
 async function deleteVideo(id, cutoff = Infinity) {
   if (deletingVideos.has(id)) return 'busy';
@@ -523,13 +528,17 @@ async function deleteVideo(id, cutoff = Infinity) {
     const video = await videoInfo(id);
     if (!video) return 'missing';
     if (expirationTime(video) > cutoff) return 'retained';
+    // A late view write must not recreate the counter after we remove it.
+    await viewUpdates.get(id)?.catch(() => {});
     if (storage) {
       await storage.remove(id);
     } else {
       await rm(new URL(id + '.mp4', folder));
-      await rm(new URL(id + '.json', folder), { force: true }).catch(error => {
-        console.error('Unable to remove deleted video metadata:', error.code);
-      });
+      for (const suffix of ['.json', '.views', '.views.part']) {
+        await rm(new URL(id + suffix, folder), { force: true }).catch(error => {
+          console.error('Unable to remove deleted video metadata:', suffix, error.code);
+        });
+      }
     }
     reserved -= video.size;
     return 'deleted';
@@ -668,10 +677,10 @@ const server = createServer(async (req, res) => {
       if (req.headers['x-vidlooma-action'] !== 'playback-start' || !canPlay(req, id)) {
         return respond(res, 403, { error: 'Open the watch link to play this video.' });
       }
-      const info = await videoInfo(id);
-      if (!info) return respond(res, 404, { error: 'Video unavailable.' });
-      if (Date.now() >= expirationTime(info)) return respond(res, 410, { error: 'Video expired.' });
-      return respond(res, 200, { views: await countView(id) });
+      const views = await countView(id);
+      if (views === 'missing') return respond(res, 404, { error: 'Video unavailable.' });
+      if (views === 'expired') return respond(res, 410, { error: 'Video expired.' });
+      return respond(res, 200, { views });
     }
     const media = mediaRoute.exec(path);
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');

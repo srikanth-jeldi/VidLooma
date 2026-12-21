@@ -67,6 +67,12 @@ export async function connectStorage(env) {
     },
     async remove(id) {
       await client.send(new DeleteObjectCommand(target(id)));
+      // Remove the counter only after the media is gone. An unavailable counter
+      // must not leave the service charging quota for an already deleted video.
+      await client.send(new DeleteObjectCommand(viewsTarget(id))).catch(error => {
+        const status = error.$metadata?.httpStatusCode;
+        if (status !== 404) console.error('Unable to remove deleted video views:', status);
+      });
     },
     async stat(id) {
       try {
