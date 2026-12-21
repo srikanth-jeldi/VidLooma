@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
@@ -1094,11 +1093,6 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onOpenFiles: _picking ? null : _openFiles,
                           showAdPreviews:
                               Platform.isAndroid && androidAdPreviewEnabled,
-                          showPremiumPreview:
-                              kDebugMode &&
-                              const bool.fromEnvironment(
-                                'VIDLOOMA_PREVIEW_PREMIUM',
-                              ),
                         )
                       : Center(
                           child: Column(

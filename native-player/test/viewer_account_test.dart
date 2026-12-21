@@ -46,6 +46,8 @@ class _Fixture {
   Map<String, String>? credentials;
   Map<String, String>? lastVerification;
   bool delayVerification = false;
+  bool storeOffline = false;
+  bool checkoutTimedOut = false;
   ViewerError? verificationFailure;
 
   Future<Object?> native(MethodCall call) async {
@@ -69,8 +71,12 @@ class _Fixture {
           {'basePlanId': 'trial', 'price': 'unsupported'},
         ];
       case 'purchase':
+        if (checkoutTimedOut) {
+          throw PlatformException(code: 'billing', message: 'Order timeout.');
+        }
         return purchase;
       case 'restore':
+        if (storeOffline) throw PlatformException(code: 'billing');
         return receipts;
       case 'refundHelp':
       case 'manage':
@@ -508,6 +514,56 @@ void main() {
     },
   );
 
+  testWidgets('a Play outage still allows server-confirmed recovery', (
+    tester,
+  ) async {
+    final fixture = _Fixture(tester)
+      ..storeOffline = true
+      ..recoveredOrder = true;
+    await fixture.startProfile();
+    expect(fixture.account.premium, isFalse);
+    expect(fixture.account.restoreRequired, isTrue);
+    expect(find.text('Subscribe with Google Play'), findsNothing);
+    await fixture.tap('Restore purchases');
+    expect(fixture.requests.last, 'restore');
+    expect(find.text('Premium restored.'), findsOneWidget);
+    expect(find.byType(PremiumCrown), findsOneWidget);
+    expect(fixture.account.allowAds, isFalse);
+    await fixture.account.signOut();
+  });
+
+  testWidgets('a checkout timeout requires a Play receipt check before retry', (
+    tester,
+  ) async {
+    final fixture = _Fixture(tester)..checkoutTimedOut = true;
+    await fixture.startProfile();
+    await fixture.tap('Subscribe with Google Play');
+    expect(find.text('Subscribe with Google Play'), findsNothing);
+    expect(fixture.account.allowAds, isFalse);
+    fixture.storeOffline = true;
+    await fixture.tap('Restore purchases');
+    expect(fixture.account.restoreRequired, isTrue);
+    expect(fixture.account.premium, isFalse);
+    expect(find.text('Subscribe with Google Play'), findsNothing);
+    fixture.storeOffline = false;
+    await fixture.tap('Restore purchases');
+    expect(fixture.account.restoreRequired, isFalse);
+    expect(find.text('Subscribe with Google Play'), findsOneWidget);
+    expect(fixture.calls.where((c) => c.method == 'purchase'), hasLength(1));
+  });
+
+  testWidgets('missing verification prevents offers even if sales flag is on', (
+    tester,
+  ) async {
+    final fixture = _Fixture(tester)..verification = false;
+    await fixture.startProfile();
+    expect(fixture.account.billingAvailable, isFalse);
+    expect(find.text('Free plan'), findsOneWidget);
+    expect(find.text('Subscribe with Google Play'), findsNothing);
+    expect(fixture.calls.map((c) => c.method), isNot(contains('plans')));
+    expect(find.text('Restore purchases'), findsNothing);
+  });
+
   testWidgets('checkout stops if sales pause while the plan screen is open', (
     tester,
   ) async {
@@ -533,6 +589,9 @@ void main() {
       await fixture.tap('Sign in');
       expect(fixture.requests.last, 'login');
       expect(fixture.account.viewer, _viewer);
+      expect(find.text('Free plan'), findsOneWidget);
+      expect(find.text('My VidLooma'), findsOneWidget);
+      expect(find.textContaining('Preview price'), findsNothing);
       expect(find.text('Subscribe with Google Play'), findsNothing);
       expect(fixture.calls.map((c) => c.method), isNot(contains('plans')));
       await fixture.tap('Delete viewer account');

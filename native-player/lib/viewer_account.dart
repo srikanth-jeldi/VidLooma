@@ -240,10 +240,11 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _session(Map<String, dynamic> data, {bool login = false}) async {
     registrationOpen = data['registrationOpen'] == true;
-    billingAvailable = data['billingAvailable'] == true;
     // Older servers advertised a single flag for sales and existing orders.
     verificationAvailable =
-        (data['verificationAvailable'] ?? billingAvailable) == true;
+        (data['verificationAvailable'] ?? data['billingAvailable']) == true;
+    billingAvailable =
+        verificationAvailable && data['billingAvailable'] == true;
     final profile = data['viewer'];
     if (profile == null) {
       if (login || !data.containsKey('viewer')) throw const FormatException();
@@ -394,7 +395,28 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _restore({required bool automatic}) async {
     final alreadyActive = premium;
-    final receipts = await _play.invokeListMethod<Object?>('restore');
+    List<Object?>? receipts;
+    try {
+      receipts = await _play.invokeListMethod<Object?>('restore');
+    } on PlatformException {
+      // A Play connection problem must not be mistaken for an empty order list.
+      // Only an explicit request can trigger the server-side receipt sweep.
+      prices = {};
+      if (!automatic && verificationAvailable) {
+        await _verify(null);
+        if (premium) {
+          message = alreadyActive
+              ? 'Premium is already active.'
+              : 'Premium restored.';
+          return;
+        }
+      }
+      restoreRequired = true;
+      throw const ViewerError(
+        503,
+        'Google Play could not check this device. Reconnect and try Restore purchases.',
+      );
+    }
     var waiting = false;
     var verified = false;
     ViewerError? failure;
@@ -463,10 +485,18 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
         _disposed) {
       return;
     }
-    final result = await _play.invokeMapMethod<String, dynamic>('purchase', {
-      'viewerId': viewerId,
-      'basePlanId': plan.id,
-    });
+    Map<String, dynamic>? result;
+    try {
+      result = await _play.invokeMapMethod<String, dynamic>('purchase', {
+        'viewerId': viewerId,
+        'basePlanId': plan.id,
+      });
+    } on PlatformException {
+      // The store may have created an order even when the callback timed out.
+      restoreRequired = true;
+      prices = {};
+      rethrow;
+    }
     switch (result?['state']) {
       case 'cancelled':
         message = 'Checkout cancelled.';
