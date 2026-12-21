@@ -2,10 +2,11 @@ const accountPattern = /^[a-f0-9]{32}$/i;
 const databasePattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export class D1QueryError extends Error {
-  constructor({ status, duplicate = false }) {
+  constructor({ status, kind = 'query', duplicate = false }) {
     super('Database request failed.');
     this.name = 'D1QueryError';
     this.status = status;
+    this.kind = kind;
     this.duplicate = duplicate;
   }
 }
@@ -27,18 +28,33 @@ export function createD1Client(env = process.env, { fetchImpl = globalThis.fetch
   }
 
   async function execute(body, expectedResults) {
-    const response = await fetchImpl(endpoint, {
-      method: 'POST', headers, body: JSON.stringify(body),
-      redirect: 'error', signal: AbortSignal.timeout(8000),
-    });
-    const result = await response.json().catch(() => null);
+    let response;
+    let result;
+    const signal = AbortSignal.timeout(8000);
+    try {
+      response = await fetchImpl(endpoint, {
+        method: 'POST', headers, body: JSON.stringify(body), redirect: 'error', signal,
+      });
+      result = await response.json().catch(error => {
+        if (error instanceof SyntaxError) return null;
+        throw error;
+      });
+    } catch {
+      throw new D1QueryError({ status: response?.status, kind: signal.aborted ? 'timeout' : 'network' });
+    }
     if (!response.ok || !result?.success || !Array.isArray(result.result) ||
         result.result.length !== expectedResults || result.result.some(row => !row?.success)) {
       const details = [...(Array.isArray(result?.errors) ? result.errors.map(error => error?.message) : []),
         ...(Array.isArray(result?.result) ? result.result.map(row => row?.error) : [])];
       const duplicate = details.some(detail => typeof detail === 'string' &&
         /UNIQUE constraint failed: (creators\.email|channels\.slug)\b/.test(detail));
-      throw new D1QueryError({ status: response.status, duplicate });
+      let kind = 'query';
+      if (response.status === 401 || response.status === 403) kind = 'authorization';
+      else if (response.status === 429) kind = 'rate-limit';
+      else if (response.status >= 500) kind = 'upstream';
+      else if (details.some(detail => typeof detail === 'string' && /no such (table|column):/i.test(detail))) kind = 'schema';
+      else if (response.ok && !result) kind = 'response';
+      throw new D1QueryError({ status: response.status, kind, duplicate });
     }
     return result.result;
   }

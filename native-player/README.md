@@ -33,6 +33,8 @@ Set the following in the build process environment, using the upload key registe
 
 Build with `flutter build appbundle --release`. For Android App Links, set `VIDLOOMA_ANDROID_APP_SIGNING_SHA256` on the web server to the **Play app signing certificate** SHA-256 fingerprint from Play Console App integrity. Android verifies the association using `/.well-known/assetlinks.json`. Keep the browser fallback available while verifying /s/ and /v/ links from another app on a Play-installed test release.
 
+Debug runs can opt into the simulated ad placements and Premium plans with `--dart-define=VIDLOOMA_PREVIEW_ADS=true --dart-define=VIDLOOMA_PREVIEW_PREMIUM=true`. Release builds hide these previews. The preview does not charge customers or change entitlements.
+
 ## Android editor
 
 Open the Video tools menu to cut, join, or enhance. Open a video first for Cut

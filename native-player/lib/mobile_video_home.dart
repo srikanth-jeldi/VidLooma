@@ -10,6 +10,7 @@ class MobileVideoHome extends StatelessWidget {
     required this.onOpenLink,
     required this.onOpenFiles,
     required this.showAdPreviews,
+    this.showPremiumPreview = false,
     super.key,
   });
 
@@ -17,6 +18,7 @@ class MobileVideoHome extends StatelessWidget {
   final VoidCallback? onOpenLink;
   final VoidCallback? onOpenFiles;
   final bool showAdPreviews;
+  final bool showPremiumPreview;
 
   Future<void> _openPage(
     BuildContext context,
@@ -247,8 +249,10 @@ class MobileVideoHome extends StatelessWidget {
                   onTap: onOpenFiles,
                 ),
               ),
-              const SizedBox(height: 11),
-              const _PremiumEntry(),
+              if (showPremiumPreview) ...[
+                const SizedBox(height: 11),
+                const _PremiumEntry(),
+              ],
               const SizedBox(height: 8),
               TextButtonTheme(
                 data: TextButtonThemeData(
@@ -340,14 +344,14 @@ class _PremiumEntry extends StatelessWidget {
             ),
           ),
           title: Text(
-            'Go Premium',
+            'Premium preview',
             style: text.titleSmall?.copyWith(
               color: const Color(0xffffe6d1),
               fontWeight: FontWeight.w700,
             ),
           ),
           subtitle: Text(
-            'Ad-free viewing',
+            'Review membership options',
             style: text.bodySmall?.copyWith(color: const Color(0xffe0c9dd)),
           ),
           trailing: const Icon(

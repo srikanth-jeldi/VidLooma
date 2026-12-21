@@ -113,7 +113,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
       <p id="link-status" class="watch-meta" role="status"></p>
     </form>
   </div>
-  <a class="viewer-premium" id="home-premium" href="/premium">
+  <a class="viewer-premium" id="home-premium" href="/premium" hidden>
     <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
     <span class="viewer-premium-arrow" aria-hidden="true">→</span>
   </a>
@@ -347,6 +347,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
   </form>
   <div class="watch-actions">
     <button type="button" id="open-video" disabled><span aria-hidden="true">▶</span><span id="watch-open-label">Play video</span></button>
+    <button type="button" id="watch-retry" aria-describedby="watch-meta" hidden>Try again</button>
     <button type="button" id="share-video" hidden>Share link</button>
   </div>
   <p id="share-status" class="watch-meta" role="status"></p>
@@ -390,7 +391,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
   </form>
   <p id="watch-report-status" class="watch-meta" role="status"></p>
 </details>
-<a class="viewer-premium" id="watch-premium" href="/premium" referrerpolicy="same-origin">
+<a class="viewer-premium" id="watch-premium" href="/premium" hidden referrerpolicy="same-origin">
   <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
   <span class="viewer-premium-arrow" aria-hidden="true">→</span>
 </a>
@@ -424,8 +425,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <script>
 const find = id => document.getElementById(id);
 const path = location.pathname;
-const adPreview = new URLSearchParams(location.search).get('preview-ads') === '1' ||
-  (navigator.userAgent.includes(' VidLoomaAndroid/1') && navigator.userAgent.includes(' VidLoomaAdPreview/1'));
+const adPreview = document.documentElement.hasAttribute('data-preview-ads');
 async function previewAd(seconds = 15) {
   const dialog = find('demo-ad');
   if (!(onWatch ? viewerAds : adPreview) || dialog.open || typeof dialog.showModal !== 'function') return;
@@ -912,16 +912,50 @@ if (onWatch) {
     }
     if (!paused) video.play().catch(() => { find('playback-status').textContent = 'Tap play to resume.'; });
   });
-  const loadWatch = () => fetch(onExternalWatch ? '/api/share/' + id : mediaPath + '/info').then(async response => {
-    const details = await response.json();
-    androidCallout.hidden = !onAndroid || (!response.ok && !details.passwordRequired);
-    if (details.passwordRequired) {
-      find('watch-meta').textContent = 'This video requires a link password.';
+  const watchMeta = find('watch-meta');
+  const retryWatch = find('watch-retry');
+  const watchDetailsPath = onExternalWatch ? '/api/share/' + id : mediaPath + '/info';
+
+  function showWatchFailure(message, retryable) {
+    androidCallout.hidden = true;
+    unlockForm.hidden = true;
+    openVideo.hidden = true;
+    watchMeta.textContent = message;
+    retryWatch.hidden = !retryable;
+    retryWatch.disabled = false;
+  }
+
+  async function loadWatch() {
+    retryWatch.disabled = true;
+    watchMeta.textContent = 'Checking link…';
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    let response, details;
+    try {
+      response = await fetch(watchDetailsPath, { signal: controller.signal });
+      if (response.status === 408 || response.status === 429 || response.status >= 500) throw new Error();
+      details = await response.json().catch(() => null);
+      if (response.ok && (typeof details?.title !== 'string' ||
+          (onExternalWatch && typeof details.sourceUrl !== 'string'))) throw new Error();
+    } catch {
+      showWatchFailure('Could not load the video right now. Try again in a moment.', true);
+      return;
+    } finally {
+      clearTimeout(timeout);
+    }
+    retryWatch.hidden = true;
+    androidCallout.hidden = !onAndroid || (!response.ok && !details?.passwordRequired);
+    if (details?.passwordRequired) {
+      watchMeta.textContent = 'This video requires a link password.';
       unlockForm.hidden = false;
       return;
     }
-    if (!response.ok) throw new Error(details.error);
+    if (!response.ok) {
+      showWatchFailure(typeof details?.error === 'string' ? details.error : 'Video unavailable.', false);
+      return;
+    }
     unlockForm.hidden = true;
+    openVideo.hidden = false;
     find('watch-title').textContent = details.title;
     if (onExternalWatch) {
       playbackUrl = details.sourceUrl;
@@ -964,8 +998,9 @@ if (onWatch) {
     find('watch-ad-top').hidden = !viewerAds;
     find('watch-ad').hidden = !viewerAds;
     prepareOpenLink();
-  }).catch(error => { find('watch-meta').textContent = error.message || 'Video unavailable.'; });
-  loadWatch();
+  }
+  retryWatch.addEventListener('click', loadWatch);
+  void loadWatch();
   unlockForm.addEventListener('submit', async event => {
     event.preventDefault();
     const button = unlockForm.querySelector('button');

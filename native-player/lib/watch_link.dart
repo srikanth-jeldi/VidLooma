@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 const _watchHost = 'vidlooma.onrender.com';
 const _watchChannel = MethodChannel('vidlooma/watch');
+const androidAdPreviewEnabled =
+    kDebugMode && bool.fromEnvironment('VIDLOOMA_PREVIEW_ADS');
 final _watchPath = RegExp(
   r'^/[sv]/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$',
 );
@@ -23,7 +26,10 @@ Uri? parseWatchLink(String input, {bool appLink = false}) {
 }
 
 Future<void> openWatchLink(Uri link) {
-  return _watchChannel.invokeMethod<void>('open', {'uri': link.toString()});
+  return _watchChannel.invokeMethod<void>('open', {
+    'uri': link.toString(),
+    'previewAds': androidAdPreviewEnabled,
+  });
 }
 
 Future<void> openPrivacyPolicy() {
@@ -53,9 +59,7 @@ class _WatchLinkScreenState extends State<WatchLinkScreen> {
     } on PlatformException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error.message ?? 'Could not open this video.'),
-        ),
+        SnackBar(content: Text(error.message ?? 'Could not open this video.')),
       );
     } finally {
       if (mounted) setState(() => _opening = false);

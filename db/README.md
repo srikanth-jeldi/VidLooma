@@ -16,7 +16,9 @@ The migration runs on an empty D1 database. Existing R2 assets and creator crede
 
 ## Creator access through Render
 
-Apply both migrations before enabling creator accounts. With all D1 variables present, the homepage opens the persistent `/studio` dashboard. The legacy `/creator` dashboard uses its existing sign-in and storage. Set `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, and `D1_API_TOKEN` in the server environment. Use a Cloudflare API token with D1 Write permission scoped to the applicable account. The token stays on the backend. Set `VIDLOOMA_CREATOR_INVITE` in the server environment to open registration to invited creators. Creator accounts can add links to compatible direct HTTPS videos. Managed R2 storage stays at zero in this flow. Cloudflare's D1 REST API is subject to the global Cloudflare API rate limit, so measure production traffic and switch to a Workers binding if the application outgrows that limit.
+Apply `0001_creator_sharing.sql`, `0002_creator_credentials.sql`, and `0006_shared_video_moderation.sql` before enabling creator accounts. `0006` adds the playback-permission column used when creators save a link, even with moderation switched off. With all D1 variables present, the homepage opens the persistent `/studio` dashboard. The legacy `/creator` dashboard uses its existing sign-in and storage. Set `D1_ACCOUNT_ID`, `D1_DATABASE_ID`, and `D1_API_TOKEN` in the server environment. Use a Cloudflare API token with D1 Write permission scoped to the applicable account. The token stays on the backend. Set `VIDLOOMA_CREATOR_INVITE` in the server environment to open registration to invited creators. Creator accounts can add links to compatible direct HTTPS videos. Managed R2 storage stays at zero in this flow. Cloudflare's D1 REST API is subject to the global Cloudflare API rate limit, so measure production traffic and switch to a Workers binding if the application outgrows that limit.
+
+Use `/readyz` to check whether the server can query the required D1 schema. The endpoint also checks migrations for enabled moderation, extra video qualities, and viewer entitlements. It returns `503` while the required configuration or schema is unavailable. Render request logs distinguish authorization, missing schema, rate limiting, and upstream failures without logging tokens, queries, or video URLs. Check a known `/api/share/<id>` and play its video on a second device as part of release verification.
 
 The auth module stores scrypt password verifiers and SHA-256 digests of random session tokens. It returns raw session tokens to the HTTP layer to issue as protected cookies. The `/studio` HTTP layer throttles login and registration, requires its action header for mutations, and rejects cross-origin browser mutations.
 
@@ -25,6 +27,8 @@ External media URLs go directly to the viewer's player. The backend stores the U
 ## Viewer Premium entitlements
 
 Apply `0005_viewer_premium.sql` before enabling `VIDLOOMA_PREMIUM_ENTITLEMENTS=1` on the backend. The signed-in account gets the Premium badge and ad-free viewing while its entitlement is current and has not been revoked. A verified billing integration must provision and update these records. Selecting a preview plan does not create an entitlement.
+
+To inspect the web demos on staging, set `VIDLOOMA_WEB_PREVIEWS=1` and open a viewer page with `?preview-ads=1` or `/premium?preview=1` for the plans only. The cloud server defaults to hiding both previews. The preview retains the agreed four terms and prices. Android purchase prices should come from the active Play Billing products when checkout is connected.
 
 ## Shared-video moderation
 

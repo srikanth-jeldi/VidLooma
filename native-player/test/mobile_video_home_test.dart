@@ -88,7 +88,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('omits both test ads when preview is disabled', (tester) async {
+  testWidgets('keeps monetisation previews out of the default home', (
+    tester,
+  ) async {
     final controller = TextEditingController();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -104,6 +106,8 @@ void main() {
       ),
     );
     expect(find.text('Test advertisement'), findsNothing);
+    expect(find.text('Premium preview'), findsNothing);
+    expect(find.text('Go Premium'), findsNothing);
     expect(find.text('Open video'), findsOneWidget);
   });
 
@@ -155,11 +159,12 @@ void main() {
             onOpenLink: null,
             onOpenFiles: null,
             showAdPreviews: false,
+            showPremiumPreview: true,
           ),
         ),
       ),
     );
-    final premium = find.text('Go Premium');
+    final premium = find.text('Premium preview');
     await tester.ensureVisible(premium);
     await tester.pump();
     await tester.tap(premium);

@@ -62,7 +62,8 @@ class MainActivity : FlutterActivity() {
                     return@setMethodCallHandler
                 }
                 startActivity(Intent(this, WatchVideoActivity::class.java)
-                    .putExtra(WatchVideoActivity.WATCH_URL, raw))
+                    .putExtra(WatchVideoActivity.WATCH_URL, raw)
+                    .putExtra(WatchVideoActivity.PREVIEW_ADS, call.argument<Boolean>("previewAds") == true))
                 result.success(null)
             }
 

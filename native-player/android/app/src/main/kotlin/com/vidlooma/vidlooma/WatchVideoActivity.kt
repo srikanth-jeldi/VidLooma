@@ -42,6 +42,10 @@ class WatchVideoActivity : Activity() {
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var backCallback: OnBackInvokedCallback? = null
     private var opening = false
+    private val previewAds by lazy {
+        intent.action != Intent.ACTION_VIEW && intent.getBooleanExtra(PREVIEW_ADS, false) &&
+            (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -152,7 +156,7 @@ class WatchVideoActivity : Activity() {
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             userAgentString += " VidLoomaAndroid/1"
-            if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            if (previewAds) {
                 userAgentString += " VidLoomaAdPreview/1"
             }
         }
@@ -180,6 +184,7 @@ class WatchVideoActivity : Activity() {
                     }
                     return true
                 }
+                if (previewAds && url == PREMIUM_PREVIEW_URL) return false
                 return url !in WATCH_INFORMATION_URLS && !isWatchUrl(url)
             }
 
@@ -308,6 +313,8 @@ class WatchVideoActivity : Activity() {
         private var webViewConfigured = false
         private val webViewStartupExecutor by lazy { Executors.newSingleThreadExecutor() }
         const val WATCH_URL = "com.vidlooma.vidlooma.WATCH_URL"
+        const val PREVIEW_ADS = "com.vidlooma.vidlooma.PREVIEW_ADS"
+        private const val PREMIUM_PREVIEW_URL = "$WEB_WATCH_ORIGIN/premium?preview=1"
         private val BACKGROUND = Color.rgb(11, 16, 32)
         private val WATCH_LINK = Regex("""https://vidlooma\.onrender\.com/[sv]/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}""")
 

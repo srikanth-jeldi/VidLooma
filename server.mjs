@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { pipeline } from 'node:stream/promises';
 import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { policyPages } from './policy-pages.mjs';
+import { createD1Client, D1QueryError } from './db/d1.mjs';
 
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
@@ -31,13 +32,15 @@ if (cloud && (!uploadKey || uploadKey.length < 32 || !cloudKey || cloudKey.lengt
 if (cloud && uploadKey === cloudKey) throw new Error('Upload and playback secrets must differ.');
 const playbackKey = cloud ? cloudKey : randomBytes(32);
 const storage = cloud ? await (await import('./cloud-storage.mjs')).connectStorage(process.env) : null;
-const creatorDb = (await import('./db/d1.mjs')).createD1Client(process.env);
+const creatorDb = createD1Client(process.env);
 const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
 const moderationEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_MODERATION_ENABLED === '1';
 const qualityEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_VIDEO_QUALITIES === '1';
+const premiumEntitlements = process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1';
+const webPreviews = !cloud || process.env.VIDLOOMA_WEB_PREVIEWS === '1';
 const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
   secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
-  premiumEntitlements: process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1',
+  premiumEntitlements,
   moderationEnabled, qualityEnabled, reportKey: cloudKey || playbackKey,
 });
 const publicPolicies = policyPages({
@@ -103,6 +106,51 @@ for (const file of await readdir(folder)) {
 function respond(res, status, body) {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(body));
+}
+
+const readinessIntervalMs = 30_000;
+let readinessCheck;
+let readyUntil = 0;
+let ready = false;
+const lastD1FailureByKind = new Map();
+
+function logD1Failure(area, error) {
+  const now = Date.now();
+  const key = `${area}:${error.kind}`;
+  if ((lastD1FailureByKind.get(key) ?? 0) > now - readinessIntervalMs) return;
+  lastD1FailureByKind.set(key, now);
+  console.error('VidLooma D1 request failed', { area, kind: error.kind, status: error.status });
+}
+
+async function checkReadiness() {
+  if (!creatorDb) return !cloud;
+  if (Date.now() < readyUntil) return ready;
+  if (!readinessCheck) {
+    // The query checks that the enabled features have their migrations without reading any account or video data.
+    const checks = [
+      'EXISTS(SELECT folder_id, playback_permission_at_ms FROM media_items WHERE 0)',
+      'EXISTS(SELECT display_name FROM channels WHERE 0)',
+      'EXISTS(SELECT creator_id FROM creator_credentials WHERE 0)',
+      'EXISTS(SELECT creator_id FROM creator_sessions WHERE 0)',
+    ];
+    if (moderationEnabled) checks.push(
+      'EXISTS(SELECT moderation_hidden_at_ms FROM media_items WHERE 0)',
+      'EXISTS(SELECT moderation_hidden_at_ms FROM channels WHERE 0)',
+      'EXISTS(SELECT id FROM moderation_reports WHERE 0)',
+    );
+    if (qualityEnabled) checks.push('EXISTS(SELECT quality_sources FROM media_items WHERE 0)');
+    if (premiumEntitlements) checks.push('EXISTS(SELECT access_until_ms, revoked_at_ms FROM viewer_premium_entitlements WHERE 0)');
+    readinessCheck = creatorDb.query('SELECT ' + checks.join(', ')).then(() => true, error => {
+      if (!(error instanceof D1QueryError)) throw error;
+      logD1Failure('readiness', error);
+      return false;
+    }).then(result => {
+      ready = result;
+      readyUntil = Date.now() + readinessIntervalMs;
+      return result;
+    }).finally(() => { readinessCheck = null; });
+  }
+  return readinessCheck;
 }
 
 const creatorSessions = new Map();
@@ -499,9 +547,17 @@ const detailsRoute = new RegExp('^/media/(' + idPattern + ')/info$');
 const mediaRoute = new RegExp('^/media/(' + idPattern + ')$');
 const watchRoute = new RegExp('^/v/(' + idPattern + ')$');
 const server = createServer(async (req, res) => {
+  let path;
   try {
-    const { pathname: path, searchParams } = new URL(req.url, 'http://localhost');
+    const url = new URL(req.url, 'http://localhost');
+    path = url.pathname;
+    const { searchParams } = url;
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (req.method === 'GET' && path === '/readyz') {
+      const available = await checkReadiness();
+      if (!available) res.setHeader('Retry-After', String(readinessIntervalMs / 1000));
+      return respond(res, available ? 200 : 503, { ready: available });
+    }
     if (req.method === 'GET' && publicPolicies.has(path)) {
       return res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -522,12 +578,15 @@ const server = createServer(async (req, res) => {
       return res.writeHead(200, { 'Content-Type': visual.type, 'Cache-Control': 'public, max-age=3600' }).end(visual.data);
     }
     if (req.method === 'GET' && path === '/premium') {
+      const showPlans = webPreviews && searchParams.get('preview') === '1';
+      const html = premiumPage.toString();
       return res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
         'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-      }).end(premiumPage);
+      }).end(showPlans ? html.replace('id="premium-preview" hidden', 'id="premium-preview"')
+        .replace('id="premium-status"', 'id="premium-status" hidden') : html);
     }
     if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
       res.setHeader('Referrer-Policy', 'no-referrer');
@@ -641,6 +700,14 @@ const server = createServer(async (req, res) => {
         html = html.replace('<!-- viewer-style -->', '<link rel="stylesheet" href="/viewer.css">')
           .replace(art, 'src=');
       }
+      // Preview surfaces are opt-in so users never mistake a demo plan or timer for a live offer.
+      const userAgent = req.headers['user-agent'] || '';
+      if (webPreviews && (searchParams.get('preview-ads') === '1' ||
+          (userAgent.includes(' VidLoomaAndroid/1') && userAgent.includes(' VidLoomaAdPreview/1')))) {
+        html = html.replace('<html lang="en">', '<html lang="en" data-preview-ads>')
+          .replace('id="home-premium" href="/premium" hidden', 'id="home-premium" href="/premium?preview=1"')
+          .replace('id="watch-premium" href="/premium" hidden', 'id="watch-premium" href="/premium?preview=1"');
+      }
       if (androidPlayReady && (watch || sharedWatch)) {
         html = html.replace('id="watch-android"', 'id="watch-android" data-play-ready');
       }
@@ -657,6 +724,14 @@ const server = createServer(async (req, res) => {
     }
     respond(res, 404, { error: 'Page unavailable.' });
   } catch (error) {
+    if (error instanceof D1QueryError) {
+      const area = path?.startsWith('/api/share/') ? 'share' : path?.startsWith('/api/admin/') ? 'moderation' : 'studio';
+      logD1Failure(area, error);
+      if (!res.headersSent && !res.destroyed) {
+        res.setHeader('Retry-After', '30');
+        return respond(res, 503, { error: 'VidLooma is temporarily unavailable. Please try again.' });
+      }
+    }
     if (!res.headersSent && !res.destroyed) respond(res, 500, { error: 'Unable to complete the request.' });
     else if (!res.destroyed) res.destroy(error);
   }

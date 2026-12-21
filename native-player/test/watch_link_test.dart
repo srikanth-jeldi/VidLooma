@@ -57,6 +57,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, hasLength(1));
     expect(calls.single.method, 'open');
-    expect(calls.single.arguments, {'uri': link.toString()});
+    expect(calls.single.arguments, {
+      'uri': link.toString(),
+      'previewAds': false,
+    });
   });
 }

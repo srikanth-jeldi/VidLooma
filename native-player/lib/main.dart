@@ -1057,10 +1057,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                           onOpenLink: _openingWatchLink ? null : _openWatchLink,
                           onOpenFiles: _picking ? null : _openFiles,
                           showAdPreviews:
-                              Platform.isAndroid &&
+                              Platform.isAndroid && androidAdPreviewEnabled,
+                          showPremiumPreview:
+                              kDebugMode &&
                               const bool.fromEnvironment(
-                                'VIDLOOMA_PREVIEW_ADS',
-                                defaultValue: kDebugMode,
+                                'VIDLOOMA_PREVIEW_PREMIUM',
                               ),
                         )
                       : Center(
