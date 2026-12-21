@@ -110,6 +110,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
   bool busy = false;
   bool registrationOpen = false;
   bool billingAvailable = false;
+  bool verificationAvailable = false;
   bool pending = false;
   bool connected = false;
   String? _token;
@@ -240,6 +241,9 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _session(Map<String, dynamic> data, {bool login = false}) async {
     registrationOpen = data['registrationOpen'] == true;
     billingAvailable = data['billingAvailable'] == true;
+    // Older servers advertised a single flag for sales and existing orders.
+    verificationAvailable =
+        (data['verificationAvailable'] ?? billingAvailable) == true;
     final profile = data['viewer'];
     if (profile == null) {
       if (login || !data.containsKey('viewer')) throw const FormatException();
@@ -287,7 +291,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (!hasSession && !_profileOpen) return;
       await _readSession();
-      if (viewer == null || !billingAvailable) return;
+      if (viewer == null || !verificationAvailable) return;
       if (restore && !premium) await _restore(automatic: true);
       if (_profileOpen) await _loadPrices();
     });
@@ -307,7 +311,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       },
     );
     await _session(data, login: true);
-    if (billingAvailable && !premium) {
+    if (verificationAvailable && !premium) {
       await _restore(automatic: true);
       await _loadPrices();
     }
@@ -389,6 +393,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       'Could not verify your purchase. Try Restore purchases before buying again.';
 
   Future<void> _restore({required bool automatic}) async {
+    final alreadyActive = premium;
     final receipts = await _play.invokeListMethod<Object?>('restore');
     var waiting = false;
     var verified = false;
@@ -413,14 +418,16 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
         failure = error;
       }
     }
-    if (!automatic && !verified && premium) {
-      // This device's Google account may not have the original Play receipt.
+    if (!automatic && !verified && verificationAvailable) {
+      // Play may have settled a pending payment or lifted a hold on another device.
       await _verify(null);
     }
     pending = waiting && !premium;
     if (premium) {
       if (!automatic) {
-        message = verified ? 'Premium restored.' : 'Premium is already active.';
+        message = alreadyActive && !verified
+            ? 'Premium is already active.'
+            : 'Premium restored.';
       }
     } else if (failure != null) {
       throw failure;
@@ -432,7 +439,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> restore() => _run(() async {
     await _readSession();
-    if (viewer == null || !billingAvailable) return;
+    if (viewer == null || !verificationAvailable) return;
     await _restore(automatic: false);
     if (prices.isEmpty) await _loadPrices();
   });

@@ -94,7 +94,9 @@ function inspect(purchase, owner, knownViewer, now) {
 }
 
 export function createPlayBilling(db, env = process.env, options = {}) {
-  if (env.VIDLOOMA_PLAY_BILLING !== '1') return null;
+  // Existing subscribers still need restores, acknowledgements and RTDN when sales are paused.
+  const checkoutEnabled = env.VIDLOOMA_PLAY_BILLING === '1';
+  if (!checkoutEnabled && env.VIDLOOMA_PLAY_VERIFICATION !== '1') return null;
   const audience = env.VIDLOOMA_PLAY_PUSH_AUDIENCE;
   const pushEmail = env.VIDLOOMA_PLAY_PUSH_EMAIL;
   if (!db || !/^[0-9a-f]{64}$/i.test(env.VIDLOOMA_PLAY_TOKEN_KEY || '') ||
@@ -235,7 +237,11 @@ export function createPlayBilling(db, env = process.env, options = {}) {
     } catch { throw new PlayBillingError(400, 'Invalid Play notification.'); }
     if (data?.packageName !== packageName) throw new PlayBillingError(400, 'Unexpected Play package.');
     const event = data.subscriptionNotification ?? data.voidedPurchaseNotification;
-    if (!event) return; // Test notifications and unrelated products.
+    if (!event) {
+      // Acknowledge delivery without writing message bodies or purchase tokens to logs.
+      if (data.testNotification) console.info('VidLooma Play test notification authenticated.');
+      return;
+    }
     if (data.voidedPurchaseNotification && event.productType !== 1) return;
     // Voids can refer to a previous renewal. RTDN only triggers a fresh Play lookup.
     await refresh(null, event.purchaseToken);
@@ -257,6 +263,7 @@ export function createPlayBilling(db, env = process.env, options = {}) {
   }
 
   return {
+    checkoutEnabled,
     async verify(viewerId, token) {
       if (!uuid.test(viewerId)) throw wrongViewer();
       await refresh(viewerId, token);

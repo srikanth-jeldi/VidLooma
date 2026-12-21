@@ -205,7 +205,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
 
   Widget _profile(BuildContext context, Viewer viewer) {
     final theme = Theme.of(context);
-    final canVerify = account.connected && account.billingAvailable;
+    final canVerify = account.connected && account.verificationAvailable;
     final expires = account.accessUntil;
     final plan = account.activePlan?.label ?? 'Premium';
     return Column(
@@ -260,7 +260,11 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
             'Payment pending in Google Play. Premium starts after verification.',
           )
         else if (!account.premium && !account.billingAvailable)
-          const Text('Google Play subscriptions are currently unavailable.')
+          Text(
+            canVerify
+                ? 'New subscriptions are paused. You can still restore a previous purchase.'
+                : 'Google Play subscriptions are currently unavailable.',
+          )
         else if (!account.premium && canVerify && account.prices.isNotEmpty)
           _plans(context),
         const SizedBox(height: 12),
@@ -269,10 +273,11 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
             onPressed: account.busy ? null : account.restore,
             child: const Text('Restore purchases'),
           ),
-        TextButton(
-          onPressed: account.busy ? null : account.manage,
-          child: const Text('Manage subscription in Google Play'),
-        ),
+        if (account.verificationAvailable || account.premium || account.pending)
+          TextButton(
+            onPressed: account.busy ? null : account.manage,
+            child: const Text('Manage subscription in Google Play'),
+          ),
         TextButton(
           onPressed: account.busy ? null : account.refundHelp,
           child: const Text('Request a refund'),

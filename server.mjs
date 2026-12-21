@@ -40,9 +40,9 @@ const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
 const moderationEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_MODERATION_ENABLED === '1';
 const qualityEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_VIDEO_QUALITIES === '1';
 const premiumEntitlements = process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1';
-const viewerAccounts = process.env.VIDLOOMA_VIEWER_ACCOUNTS === '1' || process.env.VIDLOOMA_PLAY_BILLING === '1';
-if (viewerAccounts && !creatorDb) throw new Error('Configure D1 before enabling viewer accounts.');
 const billing = createPlayBilling(creatorDb);
+const viewerAccounts = process.env.VIDLOOMA_VIEWER_ACCOUNTS === '1' || Boolean(billing);
+if (viewerAccounts && !creatorDb) throw new Error('Configure D1 before enabling viewer accounts.');
 const sponsor = readSponsor();
 const viewerApi = viewerAccounts ? createViewerApi(creatorDb, {
   secure: cloud, billing, registrationOpen: process.env.VIDLOOMA_VIEWER_REGISTRATION !== '0',

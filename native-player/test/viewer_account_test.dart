@@ -31,10 +31,12 @@ class _Fixture {
   String? stored = _token;
   bool paid = false;
   bool acceptOrder = false;
+  bool recoveredOrder = false;
   bool cannotClear = false;
   bool expired = false;
   bool offline = false;
   bool billing = true;
+  bool? verification;
   bool openPremium = false;
   Duration lifetime = const Duration(days: 10);
   Map<String, dynamic> purchase = _receipt;
@@ -95,6 +97,12 @@ class _Fixture {
       }
       return {'ok': true};
     }
+    if (route == 'restore') {
+      if (token != _token || body == null || body.isNotEmpty) {
+        throw const ViewerError(401, 'Unexpected restore request');
+      }
+      if (recoveredOrder) paid = true;
+    }
     if (route == 'verify') {
       if (token != _token) throw const ViewerError(401, 'Unexpected account');
       lastVerification = body;
@@ -111,6 +119,7 @@ class _Fixture {
       if (login) 'token': _token,
       'registrationOpen': true,
       'billingAvailable': billing,
+      'verificationAvailable': ?verification,
       'viewer': login || (token == _token && !expired)
           ? {
               'id': _viewer.id,
@@ -390,6 +399,44 @@ void main() {
     },
   );
 
+  testWidgets(
+    'manual restore recovers a held server order without a local receipt',
+    (tester) async {
+      final fixture = _Fixture(tester)
+        ..billing = false
+        ..verification = true
+        ..recoveredOrder = true;
+      await fixture.startProfile();
+      expect(fixture.account.premium, isFalse);
+      expect(fixture.requests, isNot(contains('restore')));
+      await fixture.tap('Restore purchases');
+      expect(fixture.requests.last, 'restore');
+      expect(find.text('Premium restored.'), findsOneWidget);
+      expect(find.byType(PremiumCrown), findsOneWidget);
+      expect(fixture.account.allowAds, isFalse);
+      await fixture.account.signOut();
+    },
+  );
+
+  testWidgets(
+    'manual restore distinguishes no server order from a pending Play order',
+    (tester) async {
+      final fixture = _Fixture(tester);
+      await fixture.startProfile();
+      await fixture.tap('Restore purchases');
+      expect(fixture.requests.last, 'restore');
+      expect(find.textContaining('No active subscription'), findsOneWidget);
+      fixture.receipts = [
+        {'state': 'pending'},
+      ];
+      await fixture.tap('Restore purchases');
+      expect(fixture.requests.where((r) => r == 'restore'), hasLength(2));
+      expect(find.textContaining('Payment pending'), findsOneWidget);
+      expect(find.textContaining('No active subscription'), findsNothing);
+      expect(fixture.account.premium, isFalse);
+    },
+  );
+
   testWidgets('restore skips stale receipts and verifies the current order', (
     tester,
   ) async {
@@ -404,6 +451,74 @@ void main() {
     expect(fixture.requests.where((r) => r == 'verify'), hasLength(2));
     expect(fixture.account.premium, isTrue);
     await fixture.account.signOut();
+  });
+
+  testWidgets(
+    'verification-only mode restores and manages purchases without querying plans',
+    (tester) async {
+      final fixture = _Fixture(tester)
+        ..billing = false
+        ..verification = true;
+      await fixture.startProfile();
+      expect(
+        find.textContaining('New subscriptions are paused'),
+        findsOneWidget,
+      );
+      expect(find.text('Subscribe with Google Play'), findsNothing);
+      expect(fixture.calls.map((c) => c.method), contains('restore'));
+      await fixture.account.purchase(PremiumPlan.monthly);
+      fixture.receipts = [_receipt];
+      fixture.acceptOrder = true;
+      await fixture.tap('Restore purchases');
+      expect(fixture.requests.last, 'verify');
+      expect(find.byType(PremiumCrown), findsOneWidget);
+      expect(fixture.account.allowAds, isFalse);
+      await fixture.tap('Manage subscription in Google Play');
+      expect(fixture.calls.last.method, 'manage');
+      expect(fixture.calls.map((c) => c.method), isNot(contains('plans')));
+      expect(fixture.calls.map((c) => c.method), isNot(contains('purchase')));
+      await fixture.account.signOut();
+    },
+  );
+
+  testWidgets(
+    'verification-only login checks pending orders and verifies on resume',
+    (tester) async {
+      final fixture = _Fixture(tester)
+        ..stored = null
+        ..billing = false
+        ..verification = true
+        ..receipts = [
+          {'state': 'pending'},
+        ];
+      await fixture.startProfile();
+      await tester.enterText(find.byType(TextFormField).at(0), _viewer.email);
+      await tester.enterText(find.byType(TextFormField).at(1), _password);
+      await fixture.tap('Sign in');
+      expect(fixture.account.pending, isTrue);
+      expect(fixture.account.premium, isFalse);
+      fixture.receipts = [_receipt];
+      fixture.acceptOrder = true;
+      fixture.account.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(fixture.account.premium, isTrue);
+      expect(fixture.account.pending, isFalse);
+      expect(fixture.calls.map((c) => c.method), isNot(contains('plans')));
+      await fixture.account.signOut();
+    },
+  );
+
+  testWidgets('checkout stops if sales pause while the plan screen is open', (
+    tester,
+  ) async {
+    final fixture = _Fixture(tester)..verification = true;
+    await fixture.startProfile();
+    fixture.billing = false;
+    await fixture.tap('Subscribe with Google Play');
+    expect(fixture.calls.map((c) => c.method), isNot(contains('purchase')));
+    expect(fixture.account.prices, isEmpty);
+    expect(find.text('Subscribe with Google Play'), findsNothing);
+    expect(find.text('Restore purchases'), findsOneWidget);
   });
 
   testWidgets(

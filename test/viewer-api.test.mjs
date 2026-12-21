@@ -16,7 +16,7 @@ const packageName = 'com.vidlooma.vidlooma';
 const pushEmail = 'push@vidlooma.iam.gserviceaccount.com';
 const audience = 'https://vidlooma.onrender.com/api/viewer/play/notifications';
 
-async function setup(t, { accountsOnly = false, secure = false } = {}) {
+async function setup(t, { accountsOnly = false, verificationOnly = false, secure = false } = {}) {
   const sql = new DatabaseSync(':memory:');
   const dir = new URL('../db/migrations/', import.meta.url);
   for (const migration of readdirSync(dir).filter(file => file.endsWith('.sql')).sort()) {
@@ -45,7 +45,9 @@ async function setup(t, { accountsOnly = false, secure = false } = {}) {
       expiryTime: new Date(Date.now() + 86400000).toISOString() }],
   };
   const billing = accountsOnly ? null : createPlayBilling(db, {
-    VIDLOOMA_PLAY_BILLING: '1', VIDLOOMA_PLAY_TOKEN_KEY: 'de'.repeat(32),
+    VIDLOOMA_PLAY_BILLING: verificationOnly ? '0' : '1',
+    VIDLOOMA_PLAY_VERIFICATION: verificationOnly ? '1' : undefined,
+    VIDLOOMA_PLAY_TOKEN_KEY: 'de'.repeat(32),
     VIDLOOMA_PLAY_PUSH_AUDIENCE: audience, VIDLOOMA_PLAY_PUSH_EMAIL: pushEmail,
   }, {
     publisher: { getAccessToken: () => ({ token: 'fixture' }) },
@@ -96,6 +98,8 @@ test('Android signup, web login, restore, ad suppression, refund and account del
   const guest = await call('session');
   assert.equal(guest.body.viewer, null);
   assert.equal(guest.body.premiumActive, false);
+  assert.equal(guest.body.billingAvailable, true);
+  assert.equal(guest.body.verificationAvailable, true);
   const { body, cookie: nativeCookie } = await call('register', { data: { ...credentials, premiumActive: true }, status: 201 });
   assert.equal(nativeCookie, undefined);
   assert.match(body.token, /^[a-f0-9]{64}$/);
@@ -142,6 +146,44 @@ test('Android signup, web login, restore, ad suppression, refund and account del
   }
 });
 
+test('verification-only sessions keep checkout disabled across RTDN tests, restores and revocation', async t => {
+  const { call, db, record } = await setup(t, { verificationOnly: true, secure: true });
+  const closed = ({ body }) => {
+    assert.equal(body.verificationAvailable, true);
+    assert.equal(body.billingAvailable, false);
+    return body;
+  };
+  const notify = (payload, token = 'fixture', status = 204) => call('play/notifications', {
+    token, status, data: { message: { data: Buffer.from(JSON.stringify({ packageName, ...payload })).toString('base64') } },
+  });
+  closed(await call('session'));
+  const testPush = { testNotification: { version: '1.0' } };
+  await notify(testPush, 'untrusted', 401);
+  await notify(testPush);
+  assert.deepEqual(await db.query('SELECT * FROM play_subscriptions'), []);
+  const { token, viewer: owner } = closed(await call('register', {
+    data: { ...credentials, billingAvailable: true, premiumActive: true }, status: 201,
+  }));
+  const login = await call('login', { web: true, data: credentials });
+  assert.equal(closed(login).premiumActive, false);
+  const { cookie } = login;
+  const data = { purchaseToken: payment };
+  record.externalAccountIdentifiers = { obfuscatedExternalAccountId: owner.id };
+  await call('verify', { cookie, data, status: 403 });
+  await call('restore', { data: {}, status: 401 });
+  assert.equal((await call('verify', { token, data })).body.premiumActive, true);
+  assert.equal((await call('restore', { token, data: {} })).body.premiumActive, true);
+  assert.equal(closed(await call('session', { cookie })).premiumActive, true);
+  assert.equal((await call('/api/studio/viewer-benefits', { cookie })).body.sponsor, undefined);
+  const voided = { voidedPurchaseNotification: { purchaseToken: payment, productType: 1 } };
+  await notify(voided);
+  assert.equal(closed(await call('session', { token })).premiumActive, true);
+  record.subscriptionState = 'SUBSCRIPTION_STATE_EXPIRED';
+  await notify(voided);
+  assert.equal(closed(await call('session', { token })).premiumActive, false);
+  assert.equal((await call('/api/studio/viewer-benefits', { cookie })).body.sponsor.name, 'Test campaign');
+});
+
 test('separate sessions, registration validation, logout, expiry and same-origin protections', async t => {
   const { call, db } = await setup(t, { accountsOnly: true });
   await call('register', { data: { ...credentials, password: 'tiny' }, status: 400 });
@@ -151,10 +193,12 @@ test('separate sessions, registration validation, logout, expiry and same-origin
   const account = await call('register', { data: credentials, status: 201 });
   const token = account.body.token;
   assert.equal(account.body.billingAvailable, false);
+  assert.equal(account.body.verificationAvailable, false);
   await call('register', { data: { ...credentials, email: 'viewer@example.org' }, status: 409 });
   await call('login', { data: { ...credentials, password: 'invalid' }, status: 401 });
   const { cookie } = await call('login', { data: credentials, web: true });
   await call('verify', { data: { purchaseToken: payment }, token, status: 503 });
+  await call('restore', { data: {}, token, status: 503 });
   await call('logout', { data: {}, cookie });
   assert.equal((await call('session', { cookie })).body.viewer, null);
   assert.deepEqual((await call('session', { token })).body.viewer, account.body.viewer);
