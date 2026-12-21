@@ -192,20 +192,30 @@ export function createPlayBilling(db, env = process.env, options = {}) {
     }
   }
 
-  async function benefits(viewerId, forceRefresh = false) {
+  async function benefits(viewerId) {
     const active = `SELECT token_hash, viewer_id, sealed_token, base_plan_id, expires_at_ms, verified_at_ms
       FROM play_subscriptions WHERE viewer_id = ?
       AND play_state IN ('SUBSCRIPTION_STATE_ACTIVE', 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD', 'SUBSCRIPTION_STATE_CANCELED')
       ORDER BY expires_at_ms DESC LIMIT 1`;
     let [row] = await db.query(active, [viewerId]);
     // A sleeping instance can miss a scheduled refresh. Check again on demand.
-    if (row && (forceRefresh || row.verified_at_ms <= clock() - refreshMs ||
+    if (row && (row.verified_at_ms <= clock() - refreshMs ||
         (row.expires_at_ms <= clock() && row.verified_at_ms < row.expires_at_ms))) {
       await refresh(viewerId, unseal(row, key));
       [row] = await db.query(active, [viewerId]);
     }
     if (!row || row.expires_at_ms <= clock()) return free;
     return { premiumActive: true, expiresAtMs: row.expires_at_ms, basePlanId: row.base_plan_id };
+  }
+
+  async function restore(viewerId) {
+    // Play may have collected a pending payment or lifted a hold while the
+    // device was offline. Do not limit an explicit restore to active rows.
+    const candidates = await db.query(`SELECT token_hash, viewer_id, sealed_token
+      FROM play_subscriptions WHERE viewer_id = ? AND sealed_token IS NOT NULL
+      ORDER BY expires_at_ms DESC, verified_at_ms DESC LIMIT 3`, [viewerId]);
+    for (const row of candidates) await refresh(viewerId, unseal(row, key));
+    return benefits(viewerId);
   }
 
   async function notification(authHeader, body) {
@@ -252,7 +262,6 @@ export function createPlayBilling(db, env = process.env, options = {}) {
       await refresh(viewerId, token);
       return benefits(viewerId);
     },
-    restore: viewerId => benefits(viewerId, true),
-    benefits, notification, reconcile,
+    restore, benefits, notification, reconcile,
   };
 }

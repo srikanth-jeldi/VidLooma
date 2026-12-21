@@ -256,6 +256,20 @@ for (const status of [400, 404, 410]) {
   });
 }
 
+for (const state of ['ON_HOLD', 'PAUSED', 'PENDING']) {
+  test('restore after ' + state + ' recovers without a device receipt or notification', async t => {
+    const { billing, record, requests } = fixture(t);
+    record.subscriptionState = 'SUBSCRIPTION_STATE_' + state;
+    assert.deepEqual(await billing.verify(viewer, purchaseToken), free);
+    record.subscriptionState = 'SUBSCRIPTION_STATE_ACTIVE';
+    assert.deepEqual(await billing.restore(other), free);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(await billing.restore(viewer), active);
+    assert.equal(requests.filter(r => r.method === 'POST').length, 1);
+    assert.deepEqual(await billing.benefits(viewer), active);
+  });
+}
+
 test('explicit restore rechecks a recently revoked purchase even without a local receipt or RTDN', async t => {
   const { record, billing } = fixture(t);
   assert.deepEqual(await billing.verify(viewer, purchaseToken), active);
