@@ -11,6 +11,8 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import 'ai_export.dart';
 import 'mobile_video_home.dart';
+import 'viewer_account.dart';
+import 'viewer_profile.dart';
 import 'watch_link.dart';
 
 void main() {
@@ -135,10 +137,27 @@ class _PlayerScreenState extends State<PlayerScreen> {
   bool _picking = false;
   bool _openingWatchLink = false;
   final _watchLink = TextEditingController();
+  final ViewerAccount? _account = Platform.isAndroid ? ViewerAccount() : null;
+  bool _showingProfile = false;
   final _soundSettings = ValueNotifier((
     profile: _SoundProfile.original,
     applying: false,
   ));
+
+  Future<void> _openProfile() async {
+    if (_showingProfile || !mounted || _account == null) return;
+    _showingProfile = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => ViewerProfileScreen(account: _account),
+        ),
+      );
+    } finally {
+      _showingProfile = false;
+      if (mounted) await _account.returnFromPremium();
+    }
+  }
 
   // The bundled Android libmpv has an equalizer but no compressor or limiter.
   Iterable<_SoundProfile> get _soundProfiles => Platform.isAndroid
@@ -154,7 +173,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     setState(() => _openingWatchLink = true);
     try {
-      await openWatchLink(link);
+      await openWatchLink(link, allowAds: _account?.allowAds ?? true);
     } on PlatformException catch (error) {
       _showError(error.message ?? 'Could not open the watch link.');
     } finally {
@@ -667,6 +686,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     _errors = _player.stream.error.listen(_showError);
+    unawaited(_account?.start(_openProfile));
   }
 
   void _showError(String message) {
@@ -679,6 +699,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
   @override
   void dispose() {
     _watchLink.dispose();
+    _account?.dispose();
     _soundSettings.dispose();
     unawaited(_errors.cancel());
     unawaited(_trimPreview?.cancel());
@@ -992,7 +1013,13 @@ class _PlayerScreenState extends State<PlayerScreen> {
         children: [
           Image.asset('assets/logo.png', width: 34, height: 34),
           const SizedBox(width: 10),
-          const Text('VidLooma'),
+          const Flexible(
+            child: Text(
+              'VidLooma',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
       actions: [
@@ -1009,6 +1036,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   _showJoiner();
                 case 'enhance':
                   _showEnhanceExport();
+                case 'profile':
+                  _openProfile();
               }
             },
             itemBuilder: (context) => [
@@ -1023,6 +1052,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 enabled: _files.isNotEmpty,
                 child: const Text('Enhance video'),
               ),
+              if (_files.isNotEmpty)
+                const PopupMenuItem(
+                  value: 'profile',
+                  child: Text('My VidLooma'),
+                ),
             ],
           ),
         IconButton(
@@ -1053,6 +1087,8 @@ class _PlayerScreenState extends State<PlayerScreen> {
             child: _files.isEmpty
                 ? (Platform.isAndroid || Platform.isIOS)
                       ? MobileVideoHome(
+                          account: _account,
+                          onProfile: _openProfile,
                           linkController: _watchLink,
                           onOpenLink: _openingWatchLink ? null : _openWatchLink,
                           onOpenFiles: _picking ? null : _openFiles,

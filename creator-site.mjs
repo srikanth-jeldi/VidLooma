@@ -41,7 +41,7 @@ async function readForm(req, maxBytes = 8192) {
 
 export function createCreatorSite(db, {
   secure, inviteCode, premiumEntitlements = false, moderationEnabled = false, qualityEnabled = false,
-  reportKey = randomBytes(32),
+  reportKey = randomBytes(32), viewerApi = null, sponsor = null,
 }) {
   const accounts = createCreatorAuth(db);
   const media = createExternalMedia(db, { qualityEnabled, moderationEnabled });
@@ -175,7 +175,10 @@ export function createCreatorSite(db, {
         return await authenticate(req, res, path);
       }
       const viewerBenefits = req.method === 'GET' && path === '/api/studio/viewer-benefits';
-      if (viewerBenefits && !premiumEntitlements) return json(res, 200, { premiumActive: false });
+      if (viewerBenefits) {
+        if (await viewerApi?.hasPremium(req)) return json(res, 200, { premiumActive: true, viewerPremium: true });
+        if (!premiumEntitlements) return json(res, 200, { premiumActive: false, sponsor });
+      }
       const token = readToken(req);
       if (req.method === 'POST' && path === '/api/studio/logout') {
         if (token) await accounts.revokeSession(token);
@@ -183,9 +186,13 @@ export function createCreatorSite(db, {
         return json(res, 200, { signedOut: true });
       }
       const session = token ? await accounts.readSession(token) : null;
-      if (viewerBenefits) return json(res, 200, { premiumActive: await hasPremium(session) });
+      if (viewerBenefits) {
+        const premiumActive = await hasPremium(session);
+        return json(res, 200, { premiumActive, sponsor: premiumActive ? null : sponsor });
+      }
       if (req.method === 'GET' && path === '/api/studio/session') {
-        return json(res, 200, { session, registrationOpen: Boolean(inviteCode), premiumActive: await hasPremium(session) });
+        return json(res, 200, { session, registrationOpen: Boolean(inviteCode),
+          premiumActive: await hasPremium(session) || Boolean(session && await viewerApi?.hasPremium(req)) });
       }
       if (!session) return json(res, 401, { error: 'Sign in to manage your videos.' });
       const creatorId = session.creator.id;

@@ -47,7 +47,7 @@ export function createD1Client(env = process.env, { fetchImpl = globalThis.fetch
       const details = [...(Array.isArray(result?.errors) ? result.errors.map(error => error?.message) : []),
         ...(Array.isArray(result?.result) ? result.result.map(row => row?.error) : [])];
       const duplicate = details.some(detail => typeof detail === 'string' &&
-        /UNIQUE constraint failed: (creators\.email|channels\.slug)\b/.test(detail));
+        /UNIQUE constraint failed: (creators\.email|channels\.slug|viewers\.email)\b/.test(detail));
       let kind = 'query';
       if (response.status === 401 || response.status === 403) kind = 'authorization';
       else if (response.status === 429) kind = 'rate-limit';

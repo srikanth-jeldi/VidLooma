@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'premium_screen.dart';
+import 'viewer_account.dart';
+import 'viewer_profile.dart';
 import 'watch_link.dart';
 
 class MobileVideoHome extends StatelessWidget {
@@ -11,6 +13,8 @@ class MobileVideoHome extends StatelessWidget {
     required this.onOpenFiles,
     required this.showAdPreviews,
     this.showPremiumPreview = false,
+    this.account,
+    this.onProfile,
     super.key,
   });
 
@@ -19,6 +23,8 @@ class MobileVideoHome extends StatelessWidget {
   final VoidCallback? onOpenFiles;
   final bool showAdPreviews;
   final bool showPremiumPreview;
+  final ViewerAccount? account;
+  final VoidCallback? onProfile;
 
   Future<void> _openPage(
     BuildContext context,
@@ -51,6 +57,15 @@ class MobileVideoHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final viewer = account;
+    if (viewer == null) return _content(context);
+    return ListenableBuilder(
+      listenable: viewer,
+      builder: (context, _) => _content(context),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -249,7 +264,11 @@ class MobileVideoHome extends StatelessWidget {
                   onTap: onOpenFiles,
                 ),
               ),
-              if (showPremiumPreview) ...[
+              if (account != null) ...[
+                const SizedBox(height: 11),
+                _PremiumEntry(account: account, onProfile: onProfile),
+              ],
+              if (showPremiumPreview && account?.premium != true) ...[
                 const SizedBox(height: 11),
                 const _PremiumEntry(),
               ],
@@ -285,7 +304,7 @@ class MobileVideoHome extends StatelessWidget {
                   ],
                 ),
               ),
-              if (showAdPreviews) ...[
+              if (showAdPreviews && (account?.allowAds ?? true)) ...[
                 const SizedBox(height: 23),
                 const _AdPreview(
                   title: 'Banner preview',
@@ -307,11 +326,15 @@ class MobileVideoHome extends StatelessWidget {
 }
 
 class _PremiumEntry extends StatelessWidget {
-  const _PremiumEntry();
+  const _PremiumEntry({this.account, this.onProfile});
+  final ViewerAccount? account;
+  final VoidCallback? onProfile;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final active = account?.premium ?? false;
+    final preview = account == null;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
       side: const BorderSide(color: Color(0xff71536b)),
@@ -334,24 +357,38 @@ class _PremiumEntry extends StatelessWidget {
               color: const Color(0xff54404e),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const SizedBox(
+            child: SizedBox(
               width: 44,
               height: 44,
-              child: Icon(
-                Icons.workspace_premium_outlined,
-                color: Color(0xfff4c599),
-              ),
+              child: active
+                  ? const Center(child: PremiumCrown())
+                  : Icon(
+                      preview
+                          ? Icons.workspace_premium_outlined
+                          : Icons.person_outline,
+                      color: const Color(0xfff4c599),
+                    ),
             ),
           ),
           title: Text(
-            'Premium preview',
+            preview
+                ? 'Premium preview'
+                : account?.viewer?.displayName ?? 'My VidLooma',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: text.titleSmall?.copyWith(
               color: const Color(0xffffe6d1),
               fontWeight: FontWeight.w700,
             ),
           ),
           subtitle: Text(
-            'Review membership options',
+            preview
+                ? 'Review membership options'
+                : active
+                ? 'Premium · Ad-free'
+                : account!.hasSession
+                ? 'Profile and Premium'
+                : 'Viewer sign in and Premium',
             style: text.bodySmall?.copyWith(color: const Color(0xffe0c9dd)),
           ),
           trailing: const Icon(
@@ -359,9 +396,13 @@ class _PremiumEntry extends StatelessWidget {
             size: 20,
             color: Color(0xfff4c599),
           ),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (context) => const PremiumScreen()),
-          ),
+          onTap: !preview
+              ? onProfile
+              : () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (context) => const PremiumScreen(),
+                  ),
+                ),
         ),
       ),
     );

@@ -81,6 +81,33 @@ a { color: inherit; }
 }
 .premium-header :focus-visible, .premium-option input:focus-visible { outline: 2px solid #ffeab5; outline-offset: 4px; }
 .premium-option input:focus-visible { outline-color: #684390; }
+#viewer-account { overflow-wrap: anywhere; }
+#viewer-account .profile-kicker { margin: 0 0 10px; color: #69428f; text-transform: uppercase; letter-spacing: .14em; font-size: .74rem; font-weight: 780; }
+#viewer-account form { display: grid; gap: 15px; }
+#viewer-account label { font-size: .9rem; font-weight: 650; }
+#viewer-account input:not([type=checkbox]), #viewer-account button {
+  display: block; min-height: 48px; width: 100%; padding: 10px 14px; border-radius: 12px; font: inherit;
+}
+#viewer-account input:not([type=checkbox]) { margin-top: 5px; border: 1px solid #b2a0c5; background: #fffdff; color: #241336; font-size: 16px; font-weight: 450; }
+#viewer-account button { color: white; background: #522e88; border: 1px solid transparent; font-weight: 700; cursor: pointer; }
+#viewer-account button:hover { background: #371661; color: white; }
+#viewer-account button:disabled { opacity: .6; cursor: wait; }
+#viewer-account .secondary { background: transparent; color: #4e2b73; border-color: #b7a0cc; }
+#viewer-account .danger { background: #8d204a; }
+#viewer-account :focus-visible { outline: 3px solid #8332b9; outline-offset: 3px; }
+#viewer-account .plan-state { background: #211331; padding: 22px; border-radius: 17px; color: #f3e9fb; margin: 20px 0; font-size: .92rem; }
+#viewer-account .plan-state strong { color: #ffda8d; font-size: 1.18rem; }
+#viewer-account .plan-state a { color: #a4f6e6; }
+#viewer-account details { margin-top: 18px; font-size: .92rem; }
+#viewer-account summary { cursor: pointer; padding-block: 8px; }
+#viewer-account label.confirm { display: flex; align-items: start; gap: 9px; }
+#viewer-account input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+#viewer-message { font-weight: 650; font-size: .92rem; color: #7a1a4a; }
+#viewer-message:empty { margin: 0; }
+@media (max-width: 780px) {
+  .premium-layout:has(#viewer-account:not([hidden])) .premium-hero { min-height: 186px; }
+  .premium-layout:has(#viewer-account:not([hidden])) .premium-hero h1 { font-size: 2.7rem; }
+}
 .visually-hidden {
   width: 1px; height: 1px; position: absolute; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }

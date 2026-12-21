@@ -3,7 +3,14 @@
     <application
         android:label="VidLooma"
         android:name="${applicationName}"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher">
+        <provider
+            android:name=".ViewerSessionProvider"
+            android:authorities="${applicationId}.viewer-session"
+            android:exported="false"
+            android:grantUriPermissions="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

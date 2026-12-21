@@ -66,7 +66,7 @@ class _PremiumScreenState extends State<PremiumScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const _PremiumHero(),
+                  const PremiumHero(),
                   const SizedBox(height: 22),
                   Semantics(
                     header: true,
@@ -82,8 +82,10 @@ class _PremiumScreenState extends State<PremiumScreen> {
                   for (final plan in _Plan.values)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 9),
-                      child: _PlanOption(
-                        plan: plan,
+                      child: PlanOption(
+                        label: plan.label,
+                        price: plan.inr,
+                        secondaryPrice: plan.usd,
                         selected: _selected == plan,
                         onSelected: () => setState(() => _selected = plan),
                       ),
@@ -130,8 +132,11 @@ class _PremiumScreenState extends State<PremiumScreen> {
   }
 }
 
-class _PremiumHero extends StatelessWidget {
-  const _PremiumHero();
+class PremiumHero extends StatelessWidget {
+  const PremiumHero({super.key, this.profile = false, this.active = false});
+
+  final bool profile;
+  final bool active;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +210,11 @@ class _PremiumHero extends StatelessWidget {
                   Semantics(
                     header: true,
                     child: Text(
-                      'Watch\nad-free',
+                      active
+                          ? 'Premium'
+                          : profile
+                          ? 'Your\nprofile'
+                          : 'Watch\nad-free',
                       style: text.displaySmall?.copyWith(
                         color: const Color(0xfffff4ee),
                         fontWeight: FontWeight.w800,
@@ -216,7 +225,11 @@ class _PremiumHero extends StatelessWidget {
                   ),
                   const SizedBox(height: 11),
                   Text(
-                    'Enjoy shared videos without ad breaks.',
+                    active
+                        ? 'Ad-free viewing is active on your account.'
+                        : profile
+                        ? 'Sign in to manage Premium or restore a purchase.'
+                        : 'Enjoy shared videos without ad breaks.',
                     style: text.bodyMedium?.copyWith(
                       color: const Color(0xffe9dcee),
                       height: 1.35,
@@ -232,16 +245,21 @@ class _PremiumHero extends StatelessWidget {
   }
 }
 
-class _PlanOption extends StatelessWidget {
-  const _PlanOption({
-    required this.plan,
+class PlanOption extends StatelessWidget {
+  const PlanOption({
+    super.key,
+    required this.label,
+    required this.price,
+    this.secondaryPrice,
     required this.selected,
     required this.onSelected,
   });
 
-  final _Plan plan;
+  final String label;
+  final String price;
+  final String? secondaryPrice;
   final bool selected;
-  final VoidCallback onSelected;
+  final VoidCallback? onSelected;
 
   @override
   Widget build(BuildContext context) {
@@ -266,7 +284,7 @@ class _PlanOption extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    plan.label,
+                    label,
                     style: text.titleMedium?.copyWith(
                       color: const Color(0xfff8efff),
                       fontWeight: FontWeight.w700,
@@ -280,7 +298,7 @@ class _PlanOption extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        plan.inr,
+                        price,
                         style: text.titleMedium?.copyWith(
                           color: selected
                               ? const Color(0xfff1c694)
@@ -288,12 +306,13 @@ class _PlanOption extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                      Text(
-                        plan.usd,
-                        style: text.bodySmall?.copyWith(
-                          color: const Color(0xffbeb1d2),
+                      if (secondaryPrice != null)
+                        Text(
+                          secondaryPrice!,
+                          style: text.bodySmall?.copyWith(
+                            color: const Color(0xffbeb1d2),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),

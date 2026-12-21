@@ -8,6 +8,9 @@ import { pipeline } from 'node:stream/promises';
 import { createHash, createHmac, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { policyPages } from './policy-pages.mjs';
 import { createD1Client, D1QueryError } from './db/d1.mjs';
+import { createPlayBilling } from './db/play-billing.mjs';
+import { createViewerApi } from './db/viewer-api.mjs';
+import { readSponsor } from './db/sponsor.mjs';
 
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
@@ -37,15 +40,22 @@ const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
 const moderationEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_MODERATION_ENABLED === '1';
 const qualityEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_VIDEO_QUALITIES === '1';
 const premiumEntitlements = process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1';
+const viewerAccounts = process.env.VIDLOOMA_VIEWER_ACCOUNTS === '1' || process.env.VIDLOOMA_PLAY_BILLING === '1';
+if (viewerAccounts && !creatorDb) throw new Error('Configure D1 before enabling viewer accounts.');
+const billing = createPlayBilling(creatorDb);
+const sponsor = readSponsor();
+const viewerApi = viewerAccounts ? createViewerApi(creatorDb, {
+  secure: cloud, billing, registrationOpen: process.env.VIDLOOMA_VIEWER_REGISTRATION !== '0',
+}) : null;
 const webPreviews = !cloud || process.env.VIDLOOMA_WEB_PREVIEWS === '1';
 const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
   secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
-  premiumEntitlements,
+  premiumEntitlements, viewerApi, sponsor,
   moderationEnabled, qualityEnabled, reportKey: cloudKey || playbackKey,
 });
 const publicPolicies = policyPages({
   privacyEmail: process.env.VIDLOOMA_PRIVACY_EMAIL,
-  studioAvailable: Boolean(creatorSite), moderationEnabled,
+  studioAvailable: Boolean(creatorSite), moderationEnabled, viewerAccounts,
 });
 const playbackSeconds = 3600;
 const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
@@ -140,6 +150,11 @@ async function checkReadiness() {
     );
     if (qualityEnabled) checks.push('EXISTS(SELECT quality_sources FROM media_items WHERE 0)');
     if (premiumEntitlements) checks.push('EXISTS(SELECT access_until_ms, revoked_at_ms FROM viewer_premium_entitlements WHERE 0)');
+    if (viewerAccounts) checks.push(
+      'EXISTS(SELECT id, email, display_name, password_verifier FROM viewers WHERE 0)',
+      'EXISTS(SELECT viewer_id, token_digest, expires_at_ms FROM viewer_sessions WHERE 0)',
+    );
+    if (billing) checks.push('EXISTS(SELECT token_hash, viewer_id, expires_at_ms, next_check_ms FROM play_subscriptions WHERE 0)');
     readinessCheck = creatorDb.query('SELECT ' + checks.join(', ')).then(() => true, error => {
       if (!(error instanceof D1QueryError)) throw error;
       logD1Failure('readiness', error);
@@ -577,6 +592,10 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && visual) {
       return res.writeHead(200, { 'Content-Type': visual.type, 'Cache-Control': 'public, max-age=3600' }).end(visual.data);
     }
+    if (path.startsWith('/api/viewer/')) {
+      if (!viewerApi) return respond(res, 503, { error: 'Viewer accounts are currently unavailable.' });
+      return await viewerApi.route(req, res, path);
+    }
     if (req.method === 'GET' && path === '/premium') {
       const showPlans = webPreviews && searchParams.get('preview') === '1';
       const html = premiumPage.toString();
@@ -584,9 +603,11 @@ const server = createServer(async (req, res) => {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
         'Referrer-Policy': 'no-referrer',
-        'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        'Content-Security-Policy': "default-src 'self'; script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
       }).end(showPlans ? html.replace('id="premium-preview" hidden', 'id="premium-preview"')
-        .replace('id="premium-status"', 'id="premium-status" hidden') : html);
+        .replace('id="premium-status"', 'id="premium-status" hidden') : viewerAccounts
+        ? html.replace('id="premium-status"', 'id="premium-status" hidden')
+          .replace('id="viewer-account" hidden', 'id="viewer-account"') : html);
     }
     if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
       res.setHeader('Referrer-Policy', 'no-referrer');
@@ -707,6 +728,10 @@ const server = createServer(async (req, res) => {
         html = html.replace('<html lang="en">', '<html lang="en" data-preview-ads>')
           .replace('id="home-premium" href="/premium" hidden', 'id="home-premium" href="/premium?preview=1"')
           .replace('id="watch-premium" href="/premium" hidden', 'id="watch-premium" href="/premium?preview=1"');
+      } else if (viewerAccounts && (path === '/' || watch || sharedWatch)) {
+        html = html.replaceAll('href="/premium" hidden', 'href="/premium"')
+          .replaceAll('<strong>Go Premium</strong><small>Explore ad-free viewing</small>',
+            '<strong>Viewer profile</strong><small>Sign in or manage Premium</small>');
       }
       if (androidPlayReady && (watch || sharedWatch)) {
         html = html.replace('id="watch-android"', 'id="watch-android" data-play-ready');
@@ -725,7 +750,8 @@ const server = createServer(async (req, res) => {
     respond(res, 404, { error: 'Page unavailable.' });
   } catch (error) {
     if (error instanceof D1QueryError) {
-      const area = path?.startsWith('/api/share/') ? 'share' : path?.startsWith('/api/admin/') ? 'moderation' : 'studio';
+      const area = path?.startsWith('/api/share/') ? 'share' : path?.startsWith('/api/admin/') ? 'moderation'
+        : path?.startsWith('/api/viewer/') ? 'viewer' : 'studio';
       logD1Failure(area, error);
       if (!res.headersSent && !res.destroyed) {
         res.setHeader('Retry-After', '30');
@@ -738,4 +764,16 @@ const server = createServer(async (req, res) => {
 });
 const port = Number(process.env.PORT || process.env.VIDLOOMA_PORT || 4173);
 if (process.env.VIDLOOMA_AUTO_CLEANUP === '1') void cleanExpiredVideos();
+async function refreshPlaySubscriptions() {
+  try {
+    const { failed } = await billing.reconcile();
+    if (failed) console.warn('VidLooma Play subscriptions awaiting retry', { failed });
+  } catch (error) {
+    if (error instanceof D1QueryError) logD1Failure('play', error);
+    else console.error('VidLooma Play subscription refresh unavailable.');
+  } finally {
+    setTimeout(refreshPlaySubscriptions, 60_000).unref();
+  }
+}
+if (billing) void refreshPlaySubscriptions();
 server.listen(port, cloud ? (process.env.VIDLOOMA_BIND_HOST || '0.0.0.0') : '127.0.0.1', () => console.log('VidLooma ready at http://127.0.0.1:' + server.address().port));

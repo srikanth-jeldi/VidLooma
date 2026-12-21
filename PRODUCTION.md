@@ -26,7 +26,8 @@ A release item is complete when it works in the normal app flow and passes the l
 ## 3. Monetization, referrals, and payouts
 
 - [ ] Connect live ads and verify supported placements in each viewer surface. Measure actual impressions, show rate, eCPM, and payout reconciliation. Test pre-roll, fullscreen, and mid-roll with the provider's allowed placements.
-- [ ] Add viewer Premium checkout, verified payment events, restore access, expiry, and ad-free playback for eligible sources. Test purchase, refund, and cancellation.
+- [x] Implement viewer accounts, Android Play checkout, server verification, restore, expiry, authenticated subscription events, crown and ad suppression. Local tests use simulated Play responses.
+- [ ] Apply the [Premium rollout](PREMIUM.md), test a Play-installed build with a licence tester and verify live purchase, restore, refund, cancellation and ad removal.
 - [ ] Qualify and deduplicate playback sessions before using views for earnings. Test dropped playback, retries, repeated views, fraud controls, and separation of video starts from qualified or monetized views.
 - [ ] Add referral coupons, verified signup and 10 eligible uploads, plus original-uploader credit for eligible shared links. Define retry-safe attribution and abuse review before paying rewards.
 - [ ] Add creator earnings and payouts with a durable ledger, reconciliation, and payout failure recovery. Payout rules and provider accounts need to be configured before live money movement.

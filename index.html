@@ -428,7 +428,8 @@ const path = location.pathname;
 const adPreview = document.documentElement.hasAttribute('data-preview-ads');
 async function previewAd(seconds = 15) {
   const dialog = find('demo-ad');
-  if (!(onWatch ? viewerAds : adPreview) || dialog.open || typeof dialog.showModal !== 'function') return;
+  await viewerBenefits;
+  if (!viewerAds || dialog.open || typeof dialog.showModal !== 'function') return;
   const label = find('demo-ad-time');
   const deadline = Date.now() + seconds * 1000;
   const update = () => {
@@ -456,20 +457,62 @@ find('upload').hidden = !onCreator;
 if (!onCreator) find('admin-videos').hidden = true;
 if (onCreator || onStudio) find('local-player').hidden = true;
 let viewerAds = false;
-const viewerBenefits = onHome || onWatch ? readViewerBenefits() : Promise.resolve();
+let viewerBenefits = onHome || onWatch || onCreator ? readViewerBenefits() : Promise.resolve();
+// Returning from account settings can restore a cached page with stale ad visibility.
+window.addEventListener('pageshow', event => {
+  if (event.persisted && (onHome || onWatch || onCreator)) {
+    viewerAds = false;
+    viewerBenefits = readViewerBenefits();
+  }
+});
 
 async function readViewerBenefits() {
-  let premiumActive;
+  let premiumActive, viewerPremium, sponsor;
   try {
     const response = await fetch('/api/studio/viewer-benefits', { signal: AbortSignal.timeout(3000) });
-    if (response.ok) premiumActive = (await response.json()).premiumActive;
+    if (response.ok) ({ premiumActive, viewerPremium, sponsor } = await response.json());
     else if (response.status === 404) premiumActive = false;
   } catch {
     // When entitlement status is unavailable, keep playback available without advertising.
   }
   viewerAds = adPreview && premiumActive === false;
   if (onHome) find('home-ad').hidden = !viewerAds;
-  if (premiumActive === true) find(onWatch ? 'watch-premium' : 'home-premium').hidden = true;
+  if (onWatch && !viewerAds) {
+    find('watch-ad-top').hidden = true;
+    find('watch-ad').hidden = true;
+    document.dispatchEvent(new Event('skip-ad-wait'));
+  }
+  if (onHome || onWatch) {
+    find('viewer-sponsor')?.remove();
+    if (!adPreview && premiumActive === false && sponsor) {
+      const placement = document.createElement('aside');
+      placement.id = 'viewer-sponsor';
+      placement.setAttribute('aria-label', 'Advertisement');
+      const label = document.createElement('small');
+      label.textContent = 'Sponsored by ' + sponsor.name;
+      const headline = document.createElement('strong');
+      headline.textContent = sponsor.headline;
+      const details = document.createElement('p');
+      details.textContent = sponsor.body;
+      placement.append(label, headline, details);
+      // The Android watch WebView only permits first-party navigation.
+      if (!navigator.userAgent.includes('VidLoomaAndroid/')) {
+        const visit = document.createElement('a');
+        visit.href = sponsor.url;
+        visit.rel = 'noopener noreferrer sponsored';
+        visit.target = '_blank';
+        visit.textContent = 'Visit sponsor ↗';
+        placement.append(visit);
+      }
+      find(onWatch ? 'watch-ad' : 'home-ad').after(placement);
+    }
+    const profile = find(onWatch ? 'watch-premium' : 'home-premium');
+    if (premiumActive === true && !viewerPremium) profile.hidden = true;
+    if (profile.getAttribute('href') === '/premium') {
+      profile.querySelector('strong').textContent = viewerPremium ? '♛ VidLooma Premium' : 'Viewer profile';
+      profile.querySelector('small').textContent = viewerPremium ? 'Ad-free viewing · Manage your plan' : 'Sign in or manage Premium';
+    } else if (viewerPremium) profile.hidden = true;
+  }
 }
 find('paste-link').addEventListener('submit', event => {
   event.preventDefault();
@@ -747,6 +790,14 @@ if (onWatch) {
   const openLabel = find('watch-open-label');
   const countdownReady = find('watch-countdown-ready');
   let openingTimer;
+  document.addEventListener('skip-ad-wait', () => {
+    if (!openingTimer) return;
+    clearInterval(openingTimer);
+    openingTimer = undefined;
+    openLabel.textContent = 'Open link';
+    countdownReady.hidden = true;
+    openVideo.disabled = false;
+  });
 
   function prepareOpenLink() {
     if (!viewerAds) {

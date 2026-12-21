@@ -25,10 +25,10 @@ Uri? parseWatchLink(String input, {bool appLink = false}) {
   return Uri.https(_watchHost, uri.path);
 }
 
-Future<void> openWatchLink(Uri link) {
+Future<void> openWatchLink(Uri link, {bool allowAds = true}) {
   return _watchChannel.invokeMethod<void>('open', {
     'uri': link.toString(),
-    'previewAds': androidAdPreviewEnabled,
+    'previewAds': allowAds && androidAdPreviewEnabled,
   });
 }
 

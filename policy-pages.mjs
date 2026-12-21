@@ -32,16 +32,20 @@ function page(title, content) {
 <main><h1>${title}</h1>${content}</main><footer>${footer}</footer></html>`;
 }
 
-export function policyPages({ privacyEmail, studioAvailable, moderationEnabled }) {
+export function policyPages({ privacyEmail, studioAvailable, moderationEnabled, viewerAccounts }) {
   const email = typeof privacyEmail === 'string' && /^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(privacyEmail)
     ? privacyEmail : publisherEmail;
   const contact = `<h2>Privacy contact</h2><p>Email <a href="mailto:${email}">${email}</a> for privacy requests.</p>`;
+  const manage = '<a href="https://play.google.com/store/account/subscriptions?sku=vidlooma_premium&amp;package=com.vidlooma.vidlooma" rel="noreferrer">Manage subscriptions in Google Play</a>';
   return new Map([
     ['/privacy', page('Privacy policy', `
       <p>${publisher} provides VidLooma. This policy covers the video player, watch links and Creator Studio.</p>
       <h2>Playing media</h2>
       <p>You can play videos without creating an account. When you choose a local file, VidLooma reads it on your device for playback and editing. Local playback and editing do not upload the file. An upload or a share link is a separate action.</p>
       <p>Watch links are loaded from VidLooma. Some videos play from a creator’s external host. That host receives your playback requests and may handle network data under its own privacy policy. VidLooma’s managed player records aggregate playback starts.</p>
+      ${viewerAccounts ? `<h2>Viewer profiles and Google Play</h2>
+      <p>When you register, VidLooma stores your email, display name, salted password verifier and sign-in records in Cloudflare D1. Viewer accounts are separate from Creator Studio. Sign-in sessions last up to 30 days. Android encrypts the session token on your device and uses it with VidLooma watch links to check ad-free access.</p>
+      <p>For purchases we send an opaque viewer ID to Google Play to associate the subscription with your profile. Google handles payment details. We verify purchases and changes with Google and store the plan, status, expiry, token digest and an encrypted purchase token for renewal checks. We discard the encrypted token when Play reports the subscription ended. Deleting your viewer account removes its profile, sessions and subscription records from VidLooma. Google maintains its own order history.</p>` : ''}
       <h2>Creator accounts and links</h2>
       <p>Creator Studio stores your email address, display name, channel name, a salted password verifier, session records, folders and the watch links you make. Shared links can show the video's title and your channel name to people with the link. Managed uploads store the submitted video and its metadata. Keep private information out of videos and titles you share.</p>
       <h2>Security and service providers</h2>
@@ -54,10 +58,17 @@ export function policyPages({ privacyEmail, studioAvailable, moderationEnabled }
       <p>For help with playback, sharing or Creator Studio, contact ${publisher} at <a href="mailto:${email}?subject=VidLooma%20support">${email}</a>.</p>
       <h2>Help with playback</h2>
       <p>Open the local video picker to play a file on your device. To watch a shared video, open or paste the VidLooma watch link. If the video is unavailable, ask the person who shared it to check that the link still works.</p>
+      ${viewerAccounts ? `<h2>Premium, cancellations and refunds</h2>
+      <p>Sign in to the viewer profile used to buy Premium and use the same Google Play account. In the Android app, open your profile and choose <strong>Restore purchases</strong>. If verification fails, try restoring again before paying.</p>
+      <p>${manage} to cancel renewal. You normally keep access through the paid period. You can <a href="https://support.google.com/googleplay/answer/15574897" rel="noreferrer">request a refund from Google Play</a>. VidLooma updates access when Google Play reports a change.</p>` : ''}
       <h2>What to include in a support request</h2>
       <p>Include the device model, operating system, VidLooma version and what happened. Leave out passwords, invite codes and private videos.</p>
       <p>For creator account removal, use <a href="/account-deletion">account deletion</a>. For data questions, read the <a href="/privacy">privacy policy</a>.</p>`)],
     ['/account-deletion', page('Delete your VidLooma account', `
+      ${viewerAccounts ? `<h2>Viewer profile</h2>
+      <p>Open your viewer profile, sign in, choose <strong>Delete viewer account</strong> and confirm with your password. Deletion removes your profile, all sessions and your VidLooma subscription records. A new profile cannot restore this account’s purchase. Local videos are unaffected.</p>
+      <p>Deleting the account does not stop Google Play charges. ${manage} to cancel renewal. For help if you cannot sign in, contact us below.</p>
+      <a class="action" href="/premium#delete">Delete viewer account</a><h2>Creator Studio</h2>` : ''}
       <p>Sign in to Creator Studio and open <strong>Account settings</strong>. Enter your current password and confirm deletion.</p>
       <p>Deletion removes your Creator Studio profile, channel, sessions, folders and watch links. Videos hosted by another service stay with that service. Local videos stay on your device.</p>
       <p>If you cannot sign in or Creator Studio asks you to remove managed videos first, contact us for help with your deletion request.</p>

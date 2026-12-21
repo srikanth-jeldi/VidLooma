@@ -31,9 +31,22 @@ class MainActivity : FlutterActivity() {
     private var export: Transformer? = null
     private var exporting = false
     private var temporaryOutput: File? = null
+    private var premium: PremiumBridge? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        premium?.handleIntent(intent)
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        premium?.dispose()
+        premium = null
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        premium = PremiumBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vidlooma/watch")
             .setMethodCallHandler { call, result ->
                 val informationPage = when (call.method) {

@@ -195,6 +195,14 @@
 .viewer-premium small { display: block; margin-top: 4px; color: #dbcedf; }
 .viewer-premium-arrow { display: grid; place-items: center; min-width: 38px; height: 38px; border-radius: 50%; background: #20162bbb; border: 1px solid #a98d9a; font-size: 1.25rem; }
 .viewer-premium:hover .viewer-premium-arrow { background: #4e3057; }
+#viewer-sponsor {
+  margin-top: 20px; border: 1px solid #51456c; border-radius: 16px;
+  padding: 16px 20px; background: linear-gradient(112deg, #251a38, #17223b); overflow-wrap: anywhere;
+}
+#viewer-sponsor small { color: #c8b1ed; font-weight: 600; }
+#viewer-sponsor strong { display: block; margin-top: 7px; font-size: 1.1rem; }
+#viewer-sponsor p { margin: 6px 0; color: #dad2e7; }
+#viewer-sponsor a { display: inline-block; padding-block: 10px; color: #96f2ff; }
 .watch-inline-ad-top {
   display: flex;
   align-items: center;

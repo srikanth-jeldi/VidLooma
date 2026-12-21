@@ -26,9 +26,11 @@ External media URLs go directly to the viewer's player. The backend stores the U
 
 ## Viewer Premium entitlements
 
-Apply `0005_viewer_premium.sql` before enabling `VIDLOOMA_PREMIUM_ENTITLEMENTS=1` on the backend. The signed-in account gets the Premium badge and ad-free viewing while its entitlement is current and has not been revoked. A verified billing integration must provision and update these records. Selecting a preview plan does not create an entitlement.
+The older `0005_viewer_premium.sql` and `VIDLOOMA_PREMIUM_ENTITLEMENTS=1` are specific to Creator Studio accounts. Google Play subscriptions are keyed to separate viewer IDs. Matching emails never transfer purchases or grant creator permissions.
 
-To inspect the web demos on staging, set `VIDLOOMA_WEB_PREVIEWS=1` and open a viewer page with `?preview-ads=1` or `/premium?preview=1` for the plans only. The cloud server defaults to hiding both previews. The preview retains the agreed four terms and prices. Android purchase prices should come from the active Play Billing products when checkout is connected.
+Apply `0008_viewer_accounts.sql` to the existing D1 database and set `VIDLOOMA_VIEWER_ACCOUNTS=1` to enable viewer profiles. Registration is open unless `VIDLOOMA_VIEWER_REGISTRATION=0`. Apply `0009_play_subscriptions.sql` and complete the [Google Play setup](../PREMIUM.md) before enabling billing. Session tokens are valid for 30 days with at most ten sessions per viewer. Account deletion removes associated Play records and sessions. It cannot cancel Google Play renewals.
+
+To inspect the web demos on staging, set `VIDLOOMA_WEB_PREVIEWS=1` and open a viewer page with `?preview-ads=1` or `/premium?preview=1` for the plans only. The cloud server defaults to hiding both previews. Android checkout displays prices returned by Google Play.
 
 ## Shared-video moderation
 

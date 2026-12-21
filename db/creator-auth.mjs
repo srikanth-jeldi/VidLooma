@@ -19,12 +19,12 @@ export class CreatorAuthError extends Error {
   }
 }
 
-function normalizeEmail(input) {
+export function normalizeEmail(input) {
   const email = typeof input === 'string' ? input.trim().toLowerCase() : '';
   return email.length <= 254 && emailPattern.test(email) ? email : null;
 }
 
-function validPasswordSize(password) {
+export function validPasswordSize(password) {
   return typeof password === 'string' && password.length > 0 && Buffer.byteLength(password) <= 256;
 }
 
@@ -38,7 +38,16 @@ async function derivePassword(password, salt) {
   }
 }
 
-async function passwordMatches(password, verifier) {
+export async function makePasswordVerifier(password) {
+  if (!validPasswordSize(password) || Array.from(password).length < 12) {
+    throw new CreatorAuthError(400, 'Use at least 12 characters and at most 256 bytes for your password.');
+  }
+  const salt = randomBytes(16);
+  const hash = await derivePassword(password, salt);
+  return passwordScheme + ':' + salt.toString('hex') + ':' + hash.toString('hex');
+}
+
+export async function passwordMatches(password, verifier) {
   const [scheme, saltValue, hashValue] = (verifier || '').split(':');
   const valid = scheme === passwordScheme && /^[a-f0-9]{32}$/.test(saltValue) && /^[a-f0-9]{64}$/.test(hashValue);
   const salt = valid ? Buffer.from(saltValue, 'hex') : Buffer.alloc(16);
@@ -47,7 +56,7 @@ async function passwordMatches(password, verifier) {
   return valid && matches;
 }
 
-function sessionDigest(token) {
+export function sessionDigest(token) {
   return createHash('sha256').update(token).digest('hex');
 }
 
@@ -91,9 +100,6 @@ export function createCreatorAuth(db) {
       if (!email || !displayName || displayName.length > 120 || !channelName || channelName.length > 120) {
         throw new CreatorAuthError(400, 'Enter a valid email, creator name, and channel name.');
       }
-      if (!validPasswordSize(password) || Array.from(password).length < 12) {
-        throw new CreatorAuthError(400, 'Use at least 12 characters and at most 256 bytes for your password.');
-      }
       const defaultSlug = channelName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 67).replace(/^-+|-+$/g, '');
       const requestedSlug = typeof inputSlug === 'string' ? inputSlug.trim().toLowerCase() : '';
       const slug = requestedSlug || (defaultSlug || 'channel') + '-' + randomBytes(5).toString('hex');
@@ -101,9 +107,7 @@ export function createCreatorAuth(db) {
         throw new CreatorAuthError(400, 'Use letters, numbers, and single hyphens for the channel link.');
       }
 
-      const salt = randomBytes(16);
-      const hash = await derivePassword(password, salt);
-      const verifier = passwordScheme + ':' + salt.toString('hex') + ':' + hash.toString('hex');
+      const verifier = await makePasswordVerifier(password);
       const creatorId = randomUUID();
       const channelId = randomUUID();
       const now = Date.now();

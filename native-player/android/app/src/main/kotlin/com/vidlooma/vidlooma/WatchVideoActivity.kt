@@ -5,9 +5,12 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.database.ContentObserver
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -30,6 +33,8 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewStartUpConfig
+import java.util.Collections
+import java.util.WeakHashMap
 import java.util.concurrent.Executors
 
 class WatchVideoActivity : Activity() {
@@ -168,6 +173,7 @@ class WatchVideoActivity : Activity() {
                 val browserPage = when {
                     url == SUPPORT_URL -> "support"
                     url == ACCOUNT_DELETION_STUDIO_URL && view.url == ACCOUNT_DELETION_URL -> "account deletion"
+                    url == PLAY_MANAGE_URL && view.url == ACCOUNT_DELETION_URL -> "Google Play subscriptions"
                     else -> null
                 }
                 if (browserPage != null && request.hasGesture()) {
@@ -185,6 +191,17 @@ class WatchVideoActivity : Activity() {
                     return true
                 }
                 if (previewAds && url == PREMIUM_PREVIEW_URL) return false
+                if (url == PREMIUM_URL || url == "$PREMIUM_URL#delete") {
+                    if (!request.hasGesture()) return true
+                    // Back from the native profile reopens this same shared
+                    // video with fresh access rights after any account change.
+                    startActivity(Intent(this@WatchVideoActivity, MainActivity::class.java)
+                        .setAction(PremiumBridge.OPEN_PREMIUM)
+                        .putExtra(WATCH_URL, watchUrl)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                    finish()
+                    return true
+                }
                 return url !in WATCH_INFORMATION_URLS && !isWatchUrl(url)
             }
 
@@ -219,7 +236,40 @@ class WatchVideoActivity : Activity() {
             override fun onHideCustomView() = closeFullscreen()
         }
         frame.addView(player, 0, matchFrame())
-        player.loadUrl(watchUrl)
+        loadWithViewerSession(player)
+    }
+
+    private fun loadWithViewerSession(player: WebView) {
+        val app = applicationContext
+        val cookies = CookieManager.getInstance()
+        SessionObserver.attach(this)
+        // Clear first, then wait for each async cookie operation before the
+        // initial request. Neither intents nor web-visible scripts carry tokens.
+        cookies.setCookie(WEB_WATCH_ORIGIN, viewerCookie(null)) { cleared ->
+            if (webView != player || isFinishing || isDestroyed) return@setCookie
+            if (!cleared && cookies.getCookie(WEB_WATCH_ORIGIN).orEmpty()
+                    .split(';').any { it.trimStart().startsWith("__Host-vidlooma_viewer=") }) {
+                showError()
+                return@setCookie
+            }
+            ViewerSessionProvider.worker.execute {
+                val session = runCatching { ViewerSessionProvider.readFromWatch(app) }
+                runOnUiThread {
+                    if (webView != player || isFinishing || isDestroyed) return@runOnUiThread
+                    val token = session.getOrNull()
+                    when {
+                        session.isFailure -> showError()
+                        token == null -> player.loadUrl(watchUrl)
+                        !viewerTokenPattern.matches(token) -> showError()
+                        else -> cookies.setCookie(WEB_WATCH_ORIGIN, viewerCookie(token)) { saved ->
+                            if (webView == player && !isFinishing && !isDestroyed) {
+                                if (saved) player.loadUrl(watchUrl) else showError()
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun showError() {
@@ -230,6 +280,7 @@ class WatchVideoActivity : Activity() {
     }
 
     private fun disposeWatch() {
+        SessionObserver.screens.remove(this)
         closeFullscreen()
         webView?.let { player ->
             webView = null
@@ -297,6 +348,30 @@ class WatchVideoActivity : Activity() {
         super.onDestroy()
     }
 
+    // The dedicated :watch process can outlive its activities. Clear its cookie
+    // even when logout occurs while no video is on screen.
+    private object SessionObserver : ContentObserver(Handler(Looper.getMainLooper())) {
+        val screens = Collections.newSetFromMap(WeakHashMap<WatchVideoActivity, Boolean>())
+        private var observing = false
+
+        fun attach(screen: WatchVideoActivity) {
+            if (!observing) {
+                val app = screen.applicationContext
+                app.contentResolver.registerContentObserver(ViewerSessionProvider.uri(app), false, this)
+                observing = true
+            }
+            screens.add(screen)
+        }
+
+        override fun onChange(selfChange: Boolean) {
+            CookieManager.getInstance().setCookie(WEB_WATCH_ORIGIN, viewerCookie(null), null)
+            for (screen in screens.toList()) {
+                screen.disposeWatch()
+                screen.finish()
+            }
+        }
+    }
+
     companion object {
         private const val APP_WATCH_ORIGIN = "vidlooma://watch"
         private const val WEB_WATCH_ORIGIN = "https://vidlooma.onrender.com"
@@ -304,8 +379,8 @@ class WatchVideoActivity : Activity() {
         const val SUPPORT_URL = "$WEB_WATCH_ORIGIN/support"
         private const val ACCOUNT_DELETION_URL = "$WEB_WATCH_ORIGIN/account-deletion"
         private const val ACCOUNT_DELETION_STUDIO_URL = "$WEB_WATCH_ORIGIN/studio?account=delete"
+        private const val PREMIUM_URL = "$WEB_WATCH_ORIGIN/premium"
         private val WATCH_INFORMATION_URLS = setOf(
-            "$WEB_WATCH_ORIGIN/premium",
             PRIVACY_POLICY_URL,
             ACCOUNT_DELETION_URL,
             "$WEB_WATCH_ORIGIN/community-guidelines",
@@ -316,8 +391,6 @@ class WatchVideoActivity : Activity() {
         const val PREVIEW_ADS = "com.vidlooma.vidlooma.PREVIEW_ADS"
         private const val PREMIUM_PREVIEW_URL = "$WEB_WATCH_ORIGIN/premium?preview=1"
         private val BACKGROUND = Color.rgb(11, 16, 32)
-        private val WATCH_LINK = Regex("""https://vidlooma\.onrender\.com/[sv]/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}""")
-
-        fun isWatchUrl(url: String) = WATCH_LINK.matches(url)
+        fun isWatchUrl(url: String) = isTrustedWatchUrl(url)
     }
 }

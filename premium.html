@@ -29,6 +29,46 @@
       <h2 id="premium-availability-title">Premium is currently unavailable</h2>
       <p>Video playback is available on the free app.</p>
     </section>
+    <section class="premium-plans" id="viewer-account" hidden aria-labelledby="viewer-title">
+      <p class="profile-kicker">Viewer account</p>
+      <h2 id="viewer-title">Your profile</h2>
+      <div id="viewer-auth" hidden>
+        <form id="viewer-login" method="post">
+          <label>Email<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+          <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+          <button>Sign in</button>
+          <button type="button" id="to-register" class="secondary">Create a viewer account</button>
+        </form>
+        <form id="viewer-register" method="post" hidden>
+          <label>Display name<input name="displayName" maxlength="80" autocomplete="nickname" required></label>
+          <label>Email<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
+          <label>Password<input type="password" name="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters" required></label>
+          <button>Create account</button>
+          <button type="button" id="to-login" class="secondary">Already registered? Sign in</button>
+        </form>
+      </div>
+      <div id="viewer-details" hidden>
+        <p id="viewer-email"></p>
+        <div class="plan-state">
+          <strong id="viewer-badge"></strong>
+          <p id="viewer-info"></p>
+          <a id="viewer-manage" href="https://play.google.com/store/account/subscriptions?sku=vidlooma_premium&amp;package=com.vidlooma.vidlooma" rel="noreferrer">Manage in Google Play</a>
+        </div>
+        <button id="viewer-logout" class="secondary">Sign out</button>
+        <details id="viewer-delete">
+          <summary>Delete viewer account</summary>
+          <p>Deleting your profile permanently removes its Premium access. You cannot restore the purchase to another profile. Cancel your subscription separately in Google Play to stop renewal.</p>
+          <form id="viewer-remove" method="post">
+            <label>Current password<input type="password" name="password" autocomplete="current-password" required></label>
+            <label class="confirm"><input type="checkbox" required> I understand and want to permanently delete this viewer account.</label>
+            <button class="danger">Delete account</button>
+          </form>
+        </details>
+      </div>
+      <p role="status" id="viewer-message">Checking your account…</p>
+      <button id="viewer-retry" hidden>Try again</button>
+      <div class="premium-availability"><a href="/privacy">Privacy</a> · <a href="/support">Help &amp; refunds</a> · <a href="/studio">Creator Studio</a></div>
+    </section>
     <section class="premium-plans" id="premium-preview" hidden aria-labelledby="premium-terms">
       <h2 id="premium-terms">Premium plan preview</h2>
       <fieldset class="premium-options">
@@ -58,6 +98,85 @@
     </section>
   </main>
   <script>
+    const el = id => document.getElementById(id);
+    if (!el('viewer-account').hidden) {
+      const login = el('viewer-login');
+      const register = el('viewer-register');
+      const message = el('viewer-message');
+      const title = el('viewer-title');
+      let busy = false;
+      function formMode(signup) {
+        message.textContent = '';
+        title.textContent = signup ? 'Create your account' : 'Welcome back';
+        register.hidden = !signup;
+        login.hidden = signup;
+        (signup ? login : register).reset();
+      }
+      function display(data) {
+        el('viewer-retry').hidden = true;
+        el('viewer-details').hidden = !data.viewer;
+        el('viewer-auth').hidden = Boolean(data.viewer);
+        el('to-register').hidden = !data.registrationOpen;
+        el('viewer-delete').open = false;
+        for (const form of document.forms) form.reset();
+        formMode(false);
+        el('viewer-email').textContent = data.viewer?.email || '';
+        el('viewer-badge').textContent = '';
+        el('viewer-info').textContent = '';
+        if (!data.viewer) return;
+        title.textContent = data.viewer.displayName;
+        el('viewer-badge').textContent = data.premiumActive ? '♛ VidLooma Premium' : 'Free viewer';
+        el('viewer-info').textContent = data.premiumActive
+          ? 'Ad-free access through ' + new Date(data.expiresAtMs).toLocaleString() + '.'
+          : data.billingAvailable ? 'Open your Android profile to choose a plan or restore a Google Play purchase.'
+          : 'Premium checkout is currently unavailable. You can still watch videos for free.';
+        el('viewer-manage').hidden = !data.billingAvailable;
+        if (location.hash === '#delete') el('viewer-delete').open = true;
+      }
+      async function request(action, form) {
+        if (busy) return;
+        busy = true;
+        message.textContent = 'Please wait…';
+        const buttons = document.querySelectorAll('#viewer-account button');
+        for (const button of buttons) button.disabled = true;
+        try {
+          const response = await fetch('/api/viewer/' + action, {
+            method: action === 'session' ? 'GET' : 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-VidLooma-Client': 'web' },
+            body: action === 'session' ? undefined : JSON.stringify(form ? Object.fromEntries(new FormData(form)) : {}),
+            signal: AbortSignal.timeout(25000), redirect: 'error', cache: 'no-store',
+          });
+          const data = await response.json();
+          if (!response.ok) {
+            if (response.status === 401 && action === 'delete') display({ viewer: null, registrationOpen: true });
+            message.textContent = data.error || 'Please try again.';
+            el('viewer-retry').hidden = action !== 'session';
+            return;
+          }
+          if (action === 'delete' || action === 'logout') {
+            location.replace('/premium');
+            return;
+          }
+          display(data);
+        } catch {
+          message.textContent = 'Could not reach VidLooma. Check your connection and try again.';
+          el('viewer-retry').hidden = action !== 'session';
+        } finally {
+          if (form) form.elements.password.value = '';
+          busy = false;
+          for (const button of buttons) button.disabled = false;
+        }
+      }
+      el('to-register').onclick = () => formMode(true);
+      el('to-login').onclick = () => formMode(false);
+      el('viewer-retry').onclick = () => request('session');
+      el('viewer-logout').onclick = () => request('logout');
+      for (const [form, action] of [[login, 'login'], [register, 'register'], [el('viewer-remove'), 'delete']]) {
+        form.onsubmit = event => { event.preventDefault(); request(action, form); };
+      }
+      window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+      request('session');
+    }
     const back = document.getElementById('premium-back');
     if (document.referrer) {
       const previous = new URL(document.referrer);
