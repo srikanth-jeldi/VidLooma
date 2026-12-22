@@ -129,8 +129,9 @@
         el('viewer-info').textContent = data.premiumActive
           ? 'Ad-free access through ' + new Date(data.expiresAtMs).toLocaleString() + '.'
           : data.billingAvailable ? 'Open your Android profile to choose a plan or restore a Google Play purchase.'
+          : data.verificationAvailable ? 'New subscriptions are paused. Existing subscribers can manage their plan in Google Play.'
           : 'Premium checkout is currently unavailable. You can still watch videos for free.';
-        el('viewer-manage').hidden = !data.billingAvailable;
+        el('viewer-manage').hidden = !(data.verificationAvailable || data.billingAvailable || data.premiumActive);
         if (location.hash === '#delete') el('viewer-delete').open = true;
       }
       async function request(action, form) {

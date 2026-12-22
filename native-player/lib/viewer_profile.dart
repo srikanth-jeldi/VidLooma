@@ -205,7 +205,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
 
   Widget _profile(BuildContext context, Viewer viewer) {
     final theme = Theme.of(context);
-    final canVerify = account.connected && account.billingAvailable;
+    final canVerify = account.connected && account.verificationAvailable;
     final expires = account.accessUntil;
     final plan = account.activePlan?.label ?? 'Premium';
     return Column(
@@ -251,7 +251,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        if (account.restoreRequired)
+        if (account.restoreRequired && canVerify)
           const Text(
             'Check your order with Restore purchases before starting another checkout.',
           )
@@ -260,7 +260,11 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
             'Payment pending in Google Play. Premium starts after verification.',
           )
         else if (!account.premium && !account.billingAvailable)
-          const Text('Google Play subscriptions are currently unavailable.')
+          Text(
+            canVerify
+                ? 'New subscriptions are paused. You can still restore a previous purchase.'
+                : 'You can keep watching for free. Google Play subscriptions are currently unavailable.',
+          )
         else if (!account.premium && canVerify && account.prices.isNotEmpty)
           _plans(context),
         const SizedBox(height: 12),
@@ -269,14 +273,16 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
             onPressed: account.busy ? null : account.restore,
             child: const Text('Restore purchases'),
           ),
-        TextButton(
-          onPressed: account.busy ? null : account.manage,
-          child: const Text('Manage subscription in Google Play'),
-        ),
-        TextButton(
-          onPressed: account.busy ? null : account.refundHelp,
-          child: const Text('Request a refund'),
-        ),
+        if (account.verificationAvailable || account.premium || account.pending)
+          TextButton(
+            onPressed: account.busy ? null : account.manage,
+            child: const Text('Manage subscription in Google Play'),
+          ),
+        if (account.verificationAvailable || account.premium || account.pending)
+          TextButton(
+            onPressed: account.busy ? null : account.refundHelp,
+            child: const Text('Request a refund'),
+          ),
         const Divider(height: 28),
         OutlinedButton(
           onPressed: account.busy ? null : account.signOut,
@@ -296,11 +302,16 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
     listenable: account,
     builder: (context, _) {
       final viewer = account.viewer;
+      final freeOnly =
+          viewer != null &&
+          !account.premium &&
+          !account.pending &&
+          !account.verificationAvailable;
       return Scaffold(
         backgroundColor: const Color(0xff0e0e20),
         appBar: AppBar(
           title: Text(
-            viewer == null ? 'My VidLooma' : 'VidLooma Premium',
+            viewer == null || freeOnly ? 'My VidLooma' : 'VidLooma Premium',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -329,6 +340,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
                     PremiumHero(
                       profile: viewer == null,
                       active: account.premium,
+                      freeOnly: freeOnly,
                     ),
                     const SizedBox(height: 16),
                     if (account.busy)

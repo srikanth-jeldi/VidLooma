@@ -25,7 +25,7 @@ const push = data => ({
 });
 const event = push({ subscriptionNotification: { purchaseToken, notificationType: 4 } });
 
-function fixture(t) {
+function fixture(t, flags = {}) {
   const sql = new DatabaseSync(':memory:');
   t.after(() => sql.close());
   for (const migration of ['0008_viewer_accounts', '0009_play_subscriptions']) {
@@ -62,7 +62,7 @@ function fixture(t) {
     claims: { aud: env.VIDLOOMA_PLAY_PUSH_AUDIENCE, email_verified: true,
       email: env.VIDLOOMA_PLAY_PUSH_EMAIL, iss: 'https://accounts.google.com' },
   };
-  f.billing = createPlayBilling(db, env, {
+  f.billing = createPlayBilling(db, { ...env, ...flags }, {
     now: () => f.now,
     publisher: { async getAccessToken() { return { token: 'test-access-token' }; } },
     verifier: { async verifyIdToken(options) {
@@ -84,9 +84,29 @@ function fixture(t) {
 
 test('disabled by default and refuses missing secrets or malformed credentials without revealing them', () => {
   assert.equal(createPlayBilling(null, {}), null);
+  assert.equal(createPlayBilling(null, { VIDLOOMA_PLAY_BILLING: '0', VIDLOOMA_PLAY_VERIFICATION: '0' }), null);
   assert.throws(() => createPlayBilling(null, env));
+  assert.throws(() => createPlayBilling({}, { VIDLOOMA_PLAY_VERIFICATION: '1' }), /VIDLOOMA_PLAY_TOKEN_KEY/);
   assert.throws(() => createPlayBilling({}, { ...env, VIDLOOMA_PLAY_SERVICE_ACCOUNT_JSON: 'secret{' }),
     { message: 'Invalid VIDLOOMA_PLAY_SERVICE_ACCOUNT_JSON.' });
+});
+
+test('verification alone keeps Play recovery running without opting into sales', async t => {
+  const f = fixture(t, { VIDLOOMA_PLAY_BILLING: undefined, VIDLOOMA_PLAY_VERIFICATION: '1' });
+  assert.equal(f.billing.checkoutEnabled, false);
+  await f.billing.notification(pushAuth, push({ testNotification: { version: '1.0' } }));
+  assert.equal(f.requests.length, 0);
+  await f.billing.notification(pushAuth, event);
+  assert.deepEqual(await f.billing.benefits(viewer), active);
+  assert.equal(f.requests.filter(request => request.method === 'POST').length, 1);
+  f.record.subscriptionState = 'SUBSCRIPTION_STATE_ON_HOLD';
+  f.now += 6 * 60 * 60 * 1000;
+  assert.deepEqual(await f.billing.reconcile(), { checked: 1, failed: 0 });
+  assert.deepEqual(await f.billing.benefits(viewer), free);
+  f.record.subscriptionState = 'SUBSCRIPTION_STATE_ACTIVE';
+  assert.deepEqual(await f.billing.restore(viewer), active);
+  assert.equal(f.billing.checkoutEnabled, false);
+  assert.equal(fixture(t, { VIDLOOMA_PLAY_VERIFICATION: '1' }).billing.checkoutEnabled, true);
 });
 
 test('Play verification grants once before ack, encrypts token, restores without a second ack and cascades on deletion', async t => {

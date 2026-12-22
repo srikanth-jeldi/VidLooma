@@ -59,7 +59,11 @@ void main() {
     expect(calls.single.method, 'open');
     expect(calls.single.arguments, {
       'uri': link.toString(),
+      'allowAds': false,
       'previewAds': false,
     });
+    await openWatchLink(link, allowAds: true);
+    expect(calls.last.arguments['allowAds'], isTrue);
+    expect(calls.last.arguments['previewAds'], isFalse);
   });
 }

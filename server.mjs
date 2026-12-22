@@ -40,9 +40,9 @@ const creatorSiteModule = creatorDb ? await import('./creator-site.mjs') : null;
 const moderationEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_MODERATION_ENABLED === '1';
 const qualityEnabled = Boolean(creatorSiteModule) && process.env.VIDLOOMA_VIDEO_QUALITIES === '1';
 const premiumEntitlements = process.env.VIDLOOMA_PREMIUM_ENTITLEMENTS === '1';
-const viewerAccounts = process.env.VIDLOOMA_VIEWER_ACCOUNTS === '1' || process.env.VIDLOOMA_PLAY_BILLING === '1';
-if (viewerAccounts && !creatorDb) throw new Error('Configure D1 before enabling viewer accounts.');
 const billing = createPlayBilling(creatorDb);
+const viewerAccounts = process.env.VIDLOOMA_VIEWER_ACCOUNTS === '1' || Boolean(billing);
+if (viewerAccounts && !creatorDb) throw new Error('Configure D1 before enabling viewer accounts.');
 const sponsor = readSponsor();
 const viewerApi = viewerAccounts ? createViewerApi(creatorDb, {
   secure: cloud, billing, registrationOpen: process.env.VIDLOOMA_VIEWER_REGISTRATION !== '0',
@@ -154,7 +154,8 @@ async function checkReadiness() {
       'EXISTS(SELECT id, email, display_name, password_verifier FROM viewers WHERE 0)',
       'EXISTS(SELECT viewer_id, token_digest, expires_at_ms FROM viewer_sessions WHERE 0)',
     );
-    if (billing) checks.push('EXISTS(SELECT token_hash, viewer_id, expires_at_ms, next_check_ms FROM play_subscriptions WHERE 0)');
+    if (billing) checks.push('EXISTS(SELECT token_hash, viewer_id, sealed_token, base_plan_id, play_state, ' +
+      'expires_at_ms, verified_at_ms, next_check_ms, linked_hash, revision FROM play_subscriptions WHERE 0)');
     readinessCheck = creatorDb.query('SELECT ' + checks.join(', ')).then(() => true, error => {
       if (!(error instanceof D1QueryError)) throw error;
       logD1Failure('readiness', error);
@@ -430,6 +431,7 @@ async function videoEntries() {
 }
 
 const viewUpdates = new Map();
+const deletingVideos = new Set();
 
 async function getViews(id) {
   if (storage) return storage.views(id);
@@ -442,9 +444,14 @@ async function getViews(id) {
 }
 
 async function countView(id) {
-  if (storage) return storage.countView(id);
+  if (deletingVideos.has(id)) return 'missing';
   const previous = viewUpdates.get(id) || Promise.resolve();
   const update = previous.catch(() => {}).then(async () => {
+    // Register the whole read/write operation before deletion can start.
+    const info = await videoInfo(id);
+    if (!info) return 'missing';
+    if (Date.now() >= expirationTime(info)) return 'expired';
+    if (storage) return storage.countView(id);
     const views = (await getViews(id)) + 1;
     const staging = new URL(id + '.views.part', folder);
     await writeFile(staging, String(views));
@@ -514,7 +521,6 @@ async function serveMedia(req, res, id, accessExpiresAt) {
 }
 
 const idPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
-const deletingVideos = new Set();
 
 async function deleteVideo(id, cutoff = Infinity) {
   if (deletingVideos.has(id)) return 'busy';
@@ -523,13 +529,17 @@ async function deleteVideo(id, cutoff = Infinity) {
     const video = await videoInfo(id);
     if (!video) return 'missing';
     if (expirationTime(video) > cutoff) return 'retained';
+    // A late view write must not recreate the counter after we remove it.
+    await viewUpdates.get(id)?.catch(() => {});
     if (storage) {
       await storage.remove(id);
     } else {
       await rm(new URL(id + '.mp4', folder));
-      await rm(new URL(id + '.json', folder), { force: true }).catch(error => {
-        console.error('Unable to remove deleted video metadata:', error.code);
-      });
+      for (const suffix of ['.json', '.views', '.views.part']) {
+        await rm(new URL(id + suffix, folder), { force: true }).catch(error => {
+          console.error('Unable to remove deleted video metadata:', suffix, error.code);
+        });
+      }
     }
     reserved -= video.size;
     return 'deleted';
@@ -568,6 +578,10 @@ const server = createServer(async (req, res) => {
     path = url.pathname;
     const { searchParams } = url;
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if ((req.method === 'GET' || req.method === 'HEAD') && path === '/app-ads.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      return res.end('google.com, pub-9061518700917881, DIRECT, f08c47fec0942fa0\n');
+    }
     if (req.method === 'GET' && path === '/readyz') {
       const available = await checkReadiness();
       if (!available) res.setHeader('Retry-After', String(readinessIntervalMs / 1000));
@@ -668,10 +682,10 @@ const server = createServer(async (req, res) => {
       if (req.headers['x-vidlooma-action'] !== 'playback-start' || !canPlay(req, id)) {
         return respond(res, 403, { error: 'Open the watch link to play this video.' });
       }
-      const info = await videoInfo(id);
-      if (!info) return respond(res, 404, { error: 'Video unavailable.' });
-      if (Date.now() >= expirationTime(info)) return respond(res, 410, { error: 'Video expired.' });
-      return respond(res, 200, { views: await countView(id) });
+      const views = await countView(id);
+      if (views === 'missing') return respond(res, 404, { error: 'Video unavailable.' });
+      if (views === 'expired') return respond(res, 410, { error: 'Video expired.' });
+      return respond(res, 200, { views });
     }
     const media = mediaRoute.exec(path);
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');

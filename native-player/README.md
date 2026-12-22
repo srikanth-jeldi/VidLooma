@@ -33,7 +33,13 @@ Set the following in the build process environment, using the upload key registe
 
 Build with `flutter build appbundle --release`. For Android App Links, set `VIDLOOMA_ANDROID_APP_SIGNING_SHA256` on the web server to the **Play app signing certificate** SHA-256 fingerprint from Play Console App integrity. Android verifies the association using `/.well-known/assetlinks.json`. Keep the browser fallback available while verifying /s/ and /v/ links from another app on a Play-installed test release.
 
-Debug runs can opt into the simulated ad placements and Premium plans with `--dart-define=VIDLOOMA_PREVIEW_ADS=true --dart-define=VIDLOOMA_PREVIEW_PREMIUM=true`. Release builds hide these previews. The preview does not charge customers or change entitlements.
+Android Premium opens the viewer profile. When checkout is enabled, prices come from Google Play and the server verifies purchases. Use a Play license tester for checkout tests. Debug runs can opt into simulated ad placements with `--dart-define=VIDLOOMA_PREVIEW_ADS=true`.
+
+## Android banner configuration
+
+Set `VIDLOOMA_ADMOB_TEST=1` to build a phone test APK with Google's sample ad identifiers. This flag prevents bundling for Play. Debug and profile builds use only sample identifiers when ads are enabled. The test APK still needs the server's free-viewer signal and consent before a banner is requested. The existing visual preview flag is independent.
+
+For a Play release, unset the test flag and specify both `VIDLOOMA_ADMOB_APP_ID` and `VIDLOOMA_ADMOB_WATCH_BANNER_ID` from the VidLooma Android app in AdMob. Verify the merged release manifest and signing certificate. Omitting both identifiers and the test flag builds without the ads SDK. Use the [Google test device instructions](https://developers.google.com/admob/android/next-gen/test-ads) before testing a bundled build. Never interact with live ads for QA.
 
 ## Android editor
 

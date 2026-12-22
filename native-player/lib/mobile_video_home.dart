@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'premium_screen.dart';
 import 'viewer_account.dart';
 import 'viewer_profile.dart';
 import 'watch_link.dart';
@@ -12,7 +11,6 @@ class MobileVideoHome extends StatelessWidget {
     required this.onOpenLink,
     required this.onOpenFiles,
     required this.showAdPreviews,
-    this.showPremiumPreview = false,
     this.account,
     this.onProfile,
     super.key,
@@ -22,7 +20,6 @@ class MobileVideoHome extends StatelessWidget {
   final VoidCallback? onOpenLink;
   final VoidCallback? onOpenFiles;
   final bool showAdPreviews;
-  final bool showPremiumPreview;
   final ViewerAccount? account;
   final VoidCallback? onProfile;
 
@@ -264,13 +261,9 @@ class MobileVideoHome extends StatelessWidget {
                   onTap: onOpenFiles,
                 ),
               ),
-              if (account != null) ...[
+              if (account != null && onProfile != null) ...[
                 const SizedBox(height: 11),
-                _PremiumEntry(account: account, onProfile: onProfile),
-              ],
-              if (showPremiumPreview && account?.premium != true) ...[
-                const SizedBox(height: 11),
-                const _PremiumEntry(),
+                _PremiumEntry(account: account!, onProfile: onProfile!),
               ],
               const SizedBox(height: 8),
               TextButtonTheme(
@@ -326,15 +319,14 @@ class MobileVideoHome extends StatelessWidget {
 }
 
 class _PremiumEntry extends StatelessWidget {
-  const _PremiumEntry({this.account, this.onProfile});
-  final ViewerAccount? account;
-  final VoidCallback? onProfile;
+  const _PremiumEntry({required this.account, required this.onProfile});
+  final ViewerAccount account;
+  final VoidCallback onProfile;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final active = account?.premium ?? false;
-    final preview = account == null;
+    final active = account.premium;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(18),
       side: const BorderSide(color: Color(0xff71536b)),
@@ -362,18 +354,11 @@ class _PremiumEntry extends StatelessWidget {
               height: 44,
               child: active
                   ? const Center(child: PremiumCrown())
-                  : Icon(
-                      preview
-                          ? Icons.workspace_premium_outlined
-                          : Icons.person_outline,
-                      color: const Color(0xfff4c599),
-                    ),
+                  : const Icon(Icons.person_outline, color: Color(0xfff4c599)),
             ),
           ),
           title: Text(
-            preview
-                ? 'Premium preview'
-                : account?.viewer?.displayName ?? 'My VidLooma',
+            account.viewer?.displayName ?? 'My VidLooma',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: text.titleSmall?.copyWith(
@@ -382,11 +367,9 @@ class _PremiumEntry extends StatelessWidget {
             ),
           ),
           subtitle: Text(
-            preview
-                ? 'Review membership options'
-                : active
+            active
                 ? 'Premium · Ad-free'
-                : account!.hasSession
+                : account.hasSession
                 ? 'Profile and Premium'
                 : 'Viewer sign in and Premium',
             style: text.bodySmall?.copyWith(color: const Color(0xffe0c9dd)),
@@ -396,13 +379,7 @@ class _PremiumEntry extends StatelessWidget {
             size: 20,
             color: Color(0xfff4c599),
           ),
-          onTap: !preview
-              ? onProfile
-              : () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (context) => const PremiumScreen(),
-                  ),
-                ),
+          onTap: onProfile,
         ),
       ),
     );

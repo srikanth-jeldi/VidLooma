@@ -76,6 +76,7 @@ class MainActivity : FlutterActivity() {
                 }
                 startActivity(Intent(this, WatchVideoActivity::class.java)
                     .putExtra(WatchVideoActivity.WATCH_URL, raw)
+                    .putExtra(WatchVideoActivity.ALLOW_ADS, call.argument<Boolean>("allowAds") == true)
                     .putExtra(WatchVideoActivity.PREVIEW_ADS, call.argument<Boolean>("previewAds") == true))
                 result.success(null)
             }

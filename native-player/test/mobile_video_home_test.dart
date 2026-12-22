@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vidlooma/mobile_video_home.dart';
+import 'package:vidlooma/viewer_account.dart';
+import 'package:vidlooma/viewer_profile.dart';
 
 void main() {
   testWidgets('opens fixed privacy and support pages from mobile home', (
@@ -144,87 +146,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('shows four priced plans and explains preview billing', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 570));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final controller = TextEditingController();
-    addTearDown(controller.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: MobileVideoHome(
-            linkController: controller,
-            onOpenLink: null,
-            onOpenFiles: null,
-            showAdPreviews: false,
-            showPremiumPreview: true,
+  testWidgets(
+    'Android Premium opens the viewer sign-in flow even with test ads',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      const channel = MethodChannel('com.vidlooma.vidlooma/premium');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async => null);
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final requests = <String>[];
+      final account = ViewerAccount(
+        request: (route, {token, body}) async {
+          requests.add(route);
+          return {
+            'viewer': null,
+            'registrationOpen': true,
+            'billingAvailable': true,
+          };
+        },
+      );
+      addTearDown(account.dispose);
+      await account.start(() {});
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => MobileVideoHome(
+                linkController: controller,
+                onOpenLink: null,
+                onOpenFiles: null,
+                showAdPreviews: true,
+                account: account,
+                onProfile: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => ViewerProfileScreen(account: account),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
-      ),
-    );
-    final premium = find.text('Premium preview');
-    await tester.ensureVisible(premium);
-    await tester.pump();
-    await tester.tap(premium);
-    await tester.pumpAndSettle();
-    expect(find.text('VidLooma Premium'), findsOneWidget);
-    for (final (label, inr, usd) in [
-      ('Monthly', '₹99', r'$1'),
-      ('3 months', '₹249', r'$2.50'),
-      ('6 months', '₹499', r'$5'),
-      ('Annual', '₹999', r'$10'),
-    ]) {
-      final tile = find.ancestor(
-        of: find.text(label),
-        matching: find.byType(InkWell),
       );
-      expect(tile, findsOneWidget);
-      expect(
-        find.descendant(of: tile, matching: find.text(inr)),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: tile, matching: find.text(usd)),
-        findsOneWidget,
-      );
-    }
-    expect(
-      find.textContaining('Preview prices in INR and USD'),
-      findsOneWidget,
-    );
-
-    final annual = find.text('Annual');
-    await tester.ensureVisible(annual);
-    await tester.pump();
-    await tester.tap(annual);
-    await tester.pump();
-    final continueButton = find.text('Continue');
-    await tester.ensureVisible(continueButton);
-    await tester.pump();
-    await tester.tap(continueButton);
-    await tester.pumpAndSettle();
-    expect(find.text('Continue with Annual'), findsOneWidget);
-    expect(find.textContaining(r'₹999 or $10 USD'), findsOneWidget);
-    expect(find.textContaining('no payment is taken'), findsOneWidget);
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-
-    final restore = find.text('Restore purchases');
-    await tester.ensureVisible(restore);
-    await tester.pump();
-    await tester.tap(restore);
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Purchase restoration becomes available'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Done'));
-    await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(premium, findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      final profile = find.text('My VidLooma');
+      expect(find.text('Premium preview'), findsNothing);
+      await tester.ensureVisible(profile);
+      await tester.pump();
+      await tester.tap(profile);
+      await tester.pumpAndSettle();
+      expect(requests, ['session']);
+      expect(find.byType(ViewerProfileScreen), findsOneWidget);
+      expect(find.text('Viewer sign in'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.textContaining('Preview price'), findsNothing);
+      expect(find.textContaining('Store billing is pending'), findsNothing);
+    },
+  );
 }

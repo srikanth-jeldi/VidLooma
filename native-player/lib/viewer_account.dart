@@ -110,6 +110,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
   bool busy = false;
   bool registrationOpen = false;
   bool billingAvailable = false;
+  bool verificationAvailable = false;
   bool pending = false;
   bool connected = false;
   String? _token;
@@ -125,6 +126,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       _initialized &&
       !busy &&
       !_syncAgain &&
+      !pending &&
       !restoreRequired &&
       (!hasSession || connected && !premium);
   bool get hasSession => _token != null;
@@ -239,7 +241,11 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _session(Map<String, dynamic> data, {bool login = false}) async {
     registrationOpen = data['registrationOpen'] == true;
-    billingAvailable = data['billingAvailable'] == true;
+    // Older servers advertised a single flag for sales and existing orders.
+    verificationAvailable =
+        (data['verificationAvailable'] ?? data['billingAvailable']) == true;
+    billingAvailable =
+        verificationAvailable && data['billingAvailable'] == true;
     final profile = data['viewer'];
     if (profile == null) {
       if (login || !data.containsKey('viewer')) throw const FormatException();
@@ -287,7 +293,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (!hasSession && !_profileOpen) return;
       await _readSession();
-      if (viewer == null || !billingAvailable) return;
+      if (viewer == null || !verificationAvailable) return;
       if (restore && !premium) await _restore(automatic: true);
       if (_profileOpen) await _loadPrices();
     });
@@ -307,7 +313,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       },
     );
     await _session(data, login: true);
-    if (billingAvailable && !premium) {
+    if (verificationAvailable && !premium) {
       await _restore(automatic: true);
       await _loadPrices();
     }
@@ -389,7 +395,29 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       'Could not verify your purchase. Try Restore purchases before buying again.';
 
   Future<void> _restore({required bool automatic}) async {
-    final receipts = await _play.invokeListMethod<Object?>('restore');
+    final alreadyActive = premium;
+    List<Object?>? receipts;
+    try {
+      receipts = await _play.invokeListMethod<Object?>('restore');
+    } on PlatformException {
+      // A Play connection problem must not be mistaken for an empty order list.
+      // Only an explicit request can trigger the server-side receipt sweep.
+      prices = {};
+      if (!automatic && verificationAvailable) {
+        await _verify(null);
+        if (premium) {
+          message = alreadyActive
+              ? 'Premium is already active.'
+              : 'Premium restored.';
+          return;
+        }
+      }
+      restoreRequired = true;
+      throw const ViewerError(
+        503,
+        'Google Play could not check this device. Reconnect and try Restore purchases.',
+      );
+    }
     var waiting = false;
     var verified = false;
     ViewerError? failure;
@@ -413,14 +441,16 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
         failure = error;
       }
     }
-    if (!automatic && !verified && premium) {
-      // This device's Google account may not have the original Play receipt.
+    if (!automatic && !verified && verificationAvailable) {
+      // Play may have settled a pending payment or lifted a hold on another device.
       await _verify(null);
     }
     pending = waiting && !premium;
     if (premium) {
       if (!automatic) {
-        message = verified ? 'Premium restored.' : 'Premium is already active.';
+        message = alreadyActive && !verified
+            ? 'Premium is already active.'
+            : 'Premium restored.';
       }
     } else if (failure != null) {
       throw failure;
@@ -432,7 +462,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> restore() => _run(() async {
     await _readSession();
-    if (viewer == null || !billingAvailable) return;
+    if (viewer == null || !verificationAvailable) return;
     await _restore(automatic: false);
     if (prices.isEmpty) await _loadPrices();
   });
@@ -456,10 +486,18 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
         _disposed) {
       return;
     }
-    final result = await _play.invokeMapMethod<String, dynamic>('purchase', {
-      'viewerId': viewerId,
-      'basePlanId': plan.id,
-    });
+    Map<String, dynamic>? result;
+    try {
+      result = await _play.invokeMapMethod<String, dynamic>('purchase', {
+        'viewerId': viewerId,
+        'basePlanId': plan.id,
+      });
+    } on PlatformException {
+      // The store may have created an order even when the callback timed out.
+      restoreRequired = true;
+      prices = {};
+      rethrow;
+    }
     switch (result?['state']) {
       case 'cancelled':
         message = 'Checkout cancelled.';
