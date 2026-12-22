@@ -3,4 +3,7 @@
     <string name="watch_loading">Loading shared video</string>
     <string name="watch_network_error">Couldn’t load this watch page. Check your connection and try again.</string>
     <string name="watch_retry">Try again</string>
+    <string name="watch_advertisement">Advertisement</string>
+    <string name="watch_ad_privacy">Ad privacy options</string>
+    <string name="watch_ad_privacy_error">Privacy options could not load. Please try again.</string>
 </resources>

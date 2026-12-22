@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.database.ContentObserver
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
@@ -43,6 +44,7 @@ class WatchVideoActivity : Activity() {
     private lateinit var error: LinearLayout
     private lateinit var watchUrl: String
     private var webView: WebView? = null
+    private var banner: WatchBanner? = null
     private var fullscreen: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var backCallback: OnBackInvokedCallback? = null
@@ -89,7 +91,12 @@ class WatchVideoActivity : Activity() {
         }
         frame.addView(loading, centered())
         frame.addView(error, centered())
-        setContentView(frame)
+        // Deep links do not inherit a caller's assertion about subscription status.
+        // Both entry paths still require a fresh, first-party free-viewer response.
+        if (!previewAds && (intent.action == Intent.ACTION_VIEW || intent.getBooleanExtra(ALLOW_ADS, false))) {
+            banner = createWatchBanner(this)
+        }
+        setContentView(banner?.layout(frame) ?: frame)
         if (Build.VERSION.SDK_INT >= 33) {
             backCallback = OnBackInvokedCallback { goBack() }.also {
                 onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
@@ -120,10 +127,11 @@ class WatchVideoActivity : Activity() {
                 webViewConfigured = true
             }
             val config = WebViewStartUpConfig.Builder(webViewStartupExecutor).build()
-            WebViewCompat.startUpWebView(applicationContext, config) {
+            val callback = WebViewCompat.WebViewStartUpCallback {
                 opening = false
                 if (!isFinishing && !isDestroyed) loadWatch()
             }
+            WebViewCompat.startUpWebView(applicationContext, config, callback)
         } catch (_: RuntimeException) {
             opening = false
             showError()
@@ -166,7 +174,12 @@ class WatchVideoActivity : Activity() {
             }
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(player, false)
+        banner?.attach(player, watchUrl)
         player.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (webView == view) banner?.resetPage()
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (!request.isForMainFrame) return false
                 val url = request.url.toString()
@@ -206,7 +219,9 @@ class WatchVideoActivity : Activity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
-                if (webView == view) loading.visibility = View.GONE
+                if (webView != view || error.visibility == View.VISIBLE) return
+                loading.visibility = View.GONE
+                if (url == watchUrl && view.url == watchUrl) banner?.observePage(view)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
@@ -273,6 +288,7 @@ class WatchVideoActivity : Activity() {
     }
 
     private fun showError() {
+        banner?.resetPage()
         loading.visibility = View.GONE
         webView?.visibility = View.GONE
         error.visibility = View.VISIBLE
@@ -280,6 +296,7 @@ class WatchVideoActivity : Activity() {
     }
 
     private fun disposeWatch() {
+        banner?.resetPage()
         SessionObserver.screens.remove(this)
         closeFullscreen()
         webView?.let { player ->
@@ -301,6 +318,7 @@ class WatchVideoActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun setFullscreen(enabled: Boolean) {
+        banner?.setFullscreen(enabled)
         if (Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.apply {
                 systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -331,6 +349,7 @@ class WatchVideoActivity : Activity() {
     override fun onBackPressed() = goBack()
 
     override fun onPause() {
+        banner?.setForeground(false)
         webView?.onPause()
         super.onPause()
     }
@@ -338,12 +357,15 @@ class WatchVideoActivity : Activity() {
     override fun onResume() {
         super.onResume()
         webView?.onResume()
+        banner?.setForeground(true)
     }
 
     override fun onDestroy() {
         if (Build.VERSION.SDK_INT >= 33) {
             backCallback?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
         }
+        banner?.destroy()
+        banner = null
         disposeWatch()
         super.onDestroy()
     }
@@ -388,6 +410,7 @@ class WatchVideoActivity : Activity() {
         private var webViewConfigured = false
         private val webViewStartupExecutor by lazy { Executors.newSingleThreadExecutor() }
         const val WATCH_URL = "com.vidlooma.vidlooma.WATCH_URL"
+        const val ALLOW_ADS = "com.vidlooma.vidlooma.ALLOW_ADS"
         const val PREVIEW_ADS = "com.vidlooma.vidlooma.PREVIEW_ADS"
         private const val PREMIUM_PREVIEW_URL = "$WEB_WATCH_ORIGIN/premium?preview=1"
         private val BACKGROUND = Color.rgb(11, 16, 32)

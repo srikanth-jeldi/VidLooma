@@ -154,7 +154,8 @@ async function checkReadiness() {
       'EXISTS(SELECT id, email, display_name, password_verifier FROM viewers WHERE 0)',
       'EXISTS(SELECT viewer_id, token_digest, expires_at_ms FROM viewer_sessions WHERE 0)',
     );
-    if (billing) checks.push('EXISTS(SELECT token_hash, viewer_id, expires_at_ms, next_check_ms FROM play_subscriptions WHERE 0)');
+    if (billing) checks.push('EXISTS(SELECT token_hash, viewer_id, sealed_token, base_plan_id, play_state, ' +
+      'expires_at_ms, verified_at_ms, next_check_ms, linked_hash, revision FROM play_subscriptions WHERE 0)');
     readinessCheck = creatorDb.query('SELECT ' + checks.join(', ')).then(() => true, error => {
       if (!(error instanceof D1QueryError)) throw error;
       logD1Failure('readiness', error);
@@ -577,6 +578,10 @@ const server = createServer(async (req, res) => {
     path = url.pathname;
     const { searchParams } = url;
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if ((req.method === 'GET' || req.method === 'HEAD') && path === '/app-ads.txt') {
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+      return res.end('google.com, pub-9061518700917881, DIRECT, f08c47fec0942fa0\n');
+    }
     if (req.method === 'GET' && path === '/readyz') {
       const available = await checkReadiness();
       if (!available) res.setHeader('Retry-After', String(readinessIntervalMs / 1000));

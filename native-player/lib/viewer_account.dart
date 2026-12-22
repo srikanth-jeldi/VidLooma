@@ -126,6 +126,7 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       _initialized &&
       !busy &&
       !_syncAgain &&
+      !pending &&
       !restoreRequired &&
       (!hasSession || connected && !premium);
   bool get hasSession => _token != null;

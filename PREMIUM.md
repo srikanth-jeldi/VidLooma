@@ -41,11 +41,20 @@ Create a Pub/Sub topic and grant publisher access for Play's notification servic
 | --- | --- | --- | --- | --- |
 | Viewer accounts only | 0 or unset | 0 or unset | false | false |
 | Verify and restore existing purchases | 1 | 0 or unset | true | false |
-| Verify and offer checkout | Any | 1 | true | true |
+| Verify and offer checkout with no test list configured | Any | 1 | true | true |
+| Verify and offer checkout with a test list configured | Any | 1 | true | Signed-in listed viewers only |
 
-Both Play modes enable viewer accounts and require the same D1 migrations and credentials. Only the exact value `1` enables a switch. Existing deployments with `VIDLOOMA_PLAY_BILLING=1` keep checkout enabled. Check the two flags in `GET /api/viewer/session` after each deployment. Use `billingAvailable` for offers and checkout. Use `verificationAvailable` for restores, falling back to `billingAvailable` when talking to older servers.
+All Play modes enable viewer accounts and require the same D1 migrations and credentials. Only the exact value `1` enables a switch. Check the two flags in `GET /api/viewer/session` after each deployment. Use `billingAvailable` for offers and checkout. Use `verificationAvailable` for restores, falling back to `billingAvailable` when talking to older servers.
 
-Start with `VIDLOOMA_PLAY_VERIFICATION=1` and `VIDLOOMA_PLAY_BILLING=0`. Confirm that `/readyz` returns 200, checkout stays hidden and a Play Console test notification gets HTTP 204. This checks authenticated delivery only. Test subscription lookup and acknowledgement with an actual Play test purchase on the internal track. Enable checkout with `VIDLOOMA_PLAY_BILLING=1` only on the intended test deployment until launch. Monitor failed deliveries and verify retries.
+Start with `VIDLOOMA_PLAY_VERIFICATION=1` and `VIDLOOMA_PLAY_BILLING=0`. Confirm that `/readyz` returns 200, checkout stays hidden and a Play Console test notification gets HTTP 204. This checks authenticated delivery only. Monitor failed deliveries and verify retries.
+
+### Limit checkout to test viewers
+
+1. Confirm the deployed server revision supports `VIDLOOMA_PLAY_TEST_VIEWER_IDS` before enabling billing. Older versions ignore this setting and can show checkout to everyone. Keep billing off until the test list is saved on the intended deployment.
+2. Set `VIDLOOMA_PLAY_TEST_VIEWER_IDS` to the comma-separated lowercase UUIDs from the test viewers' authenticated `GET /api/viewer/session` responses (`viewer.id`). Keep these in backend configuration. Do not use emails, Google account IDs or session tokens. Spaces around IDs are allowed. A blank value, trailing comma or malformed entry disables all offers. **Removing the variable entirely enables unrestricted offers when billing is on.**
+3. With the list in place, set `VIDLOOMA_PLAY_BILLING=1`. Confirm `billingAvailable` is true for a listed viewer and false for guests and an unlisted viewer. Verification, restores and notifications remain available for all existing subscribers.
+4. Use a Play-installed internal test build with a [Google Play license tester and a test payment method](https://developer.android.com/google/play/billing/test). The list controls VidLooma's checkout UI only. It does not prevent real charges in Google Play. Check subscription lookup and acknowledgement with a test purchase.
+5. To pause tests or roll back, first set `VIDLOOMA_PLAY_BILLING=0` and keep `VIDLOOMA_PLAY_VERIFICATION=1`. Check that even a listed viewer sees no offers before changing the list or rolling back code.
 
 Verification mode still processes real purchases. Android can submit an existing Play receipt to `/api/viewer/verify` or ask `/api/viewer/restore` to recheck saved receipts. Both routes require the viewer's bearer token. Neither route initiates a purchase. The switch controls the VidLooma checkout UI. Pause offers in Play Console separately to stop store sales.
 
@@ -55,7 +64,11 @@ A running server checks up to 20 due subscriptions per minute, with a six-hour r
 
 ## 4. Deliver the ad-free benefit
 
-Set `VIDLOOMA_SPONSOR_JSON` only for an approved, current direct campaign. It must contain exactly four strings, `name` (48 characters), `headline` (90), `body` (180) and `url` (public HTTPS). The limits are maximum lengths. The free web home and shared player can show the text placement. The Android watch screen shows text only. Web visitors can choose to visit the sponsor. No tracking or third-party script is added. Missing configuration leaves the placement empty. The benefits endpoint omits it for verified Premium viewers. AdMob and ad-network earnings require separate integration.
+Android builds configured for AdMob display one adaptive banner on a shared video's details page. The video must be accessible and the server must confirm free access. The Android host checks the watch origin and Google consent status before requesting an ad. Entering playback clears the banner. No network ad is requested for local playback, unavailable metadata, a blocked channel, confirmed Premium, an entitlement error or a direct sponsor placement. A pending purchase suppresses ads on links opened from the signed-in app. OS deep links rely on the current server response. A server version without the eligibility signal leaves the native banner off.
+
+Set `VIDLOOMA_SPONSOR_JSON` only for an approved, current direct campaign. It takes four strings, `name` (48 characters), `headline` (90), `body` (180) and `url` (public HTTPS). The limits are maximum lengths. Web visitors can choose to visit the sponsor. The Android watch page renders this placement as text. The benefits endpoint omits it for verified Premium viewers.
+
+For an ad-enabled Android build, follow the [build instructions](native-player/README.md#android-banner-configuration). Link the public listing in AdMob, check the [app readiness review](https://support.google.com/admob/answer/10564477) and publish consent messages for the applicable regions. Verify the [publisher declaration](https://support.google.com/admob/answer/9363762) on the developer website listed in Play. The new service exposes `/app-ads.txt` at its own origin. If the listing uses a different site, that site needs the record too. Review the Play Ads, Advertising ID and Data safety forms using the [SDK disclosure](https://developers.google.com/admob/android/next-gen/privacy/play-data-disclosure) and the actual merged permission set. Verify privacy choices, consent refusal, no fill, rotation, a very short screen and uninterrupted playback with test ads.
 
 Before enabling paid offers, verify actual free-tier advertising and a meaningful ad-free benefit. On an internal Play-installed build, test each base plan, pending and declined payments, an interrupted purchase, app restart, second-device restore, incorrect viewer, renewal, cancellation, refund with revocation and deletion. Confirm crown state and no ad, countdown or sponsor placement on every paid playback path. Check that an expired account loses its crown and the free placement returns.
 

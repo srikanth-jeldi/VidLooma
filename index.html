@@ -457,7 +457,35 @@ find('upload').hidden = !onCreator;
 if (!onCreator) find('admin-videos').hidden = true;
 if (onCreator || onStudio) find('local-player').hidden = true;
 let viewerAds = false;
+// The Android host separately checks the top-level origin, viewer and consent.
+// Do not send account data, video metadata or a watch URL to the ad SDK.
+let watchDetailsReady = false;
+let confirmedFreeViewer = false;
+let benefitsVersion = 0;
+function updateWatchBanner() {
+  if (onWatch && watchDetailsReady && confirmedFreeViewer && !document.hidden &&
+      !adPreview && navigator.userAgent.includes('VidLoomaAndroid/')) {
+    document.documentElement.dataset.vidloomaWatchAds = 'free';
+  } else {
+    delete document.documentElement.dataset.vidloomaWatchAds;
+  }
+}
+function setWatchDetailsReady(ready) {
+  watchDetailsReady = ready;
+  updateWatchBanner();
+}
 let viewerBenefits = onHome || onWatch || onCreator ? readViewerBenefits() : Promise.resolve();
+if (onWatch) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      ++benefitsVersion;
+      confirmedFreeViewer = false;
+      updateWatchBanner();
+    } else {
+      viewerBenefits = readViewerBenefits();
+    }
+  });
+}
 // Returning from account settings can restore a cached page with stale ad visibility.
 window.addEventListener('pageshow', event => {
   if (event.persisted && (onHome || onWatch || onCreator)) {
@@ -467,14 +495,20 @@ window.addEventListener('pageshow', event => {
 });
 
 async function readViewerBenefits() {
+  const requestVersion = ++benefitsVersion;
+  confirmedFreeViewer = false;
+  updateWatchBanner();
   let premiumActive, viewerPremium, sponsor;
   try {
-    const response = await fetch('/api/studio/viewer-benefits', { signal: AbortSignal.timeout(3000) });
+    const response = await fetch('/api/studio/viewer-benefits', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
     if (response.ok) ({ premiumActive, viewerPremium, sponsor } = await response.json());
-    else if (response.status === 404) premiumActive = false;
+    else if (adPreview && response.status === 404) premiumActive = false;
   } catch {
     // When entitlement status is unavailable, keep playback available without advertising.
   }
+  if (requestVersion !== benefitsVersion) return;
+  confirmedFreeViewer = premiumActive === false && !viewerPremium && !sponsor && !adPreview;
+  updateWatchBanner();
   viewerAds = adPreview && premiumActive === false;
   if (onHome) find('home-ad').hidden = !viewerAds;
   if (onWatch && !viewerAds) {
@@ -968,6 +1002,7 @@ if (onWatch) {
   const watchDetailsPath = onExternalWatch ? '/api/share/' + id : mediaPath + '/info';
 
   function showWatchFailure(message, retryable) {
+    setWatchDetailsReady(false);
     androidCallout.hidden = true;
     unlockForm.hidden = true;
     openVideo.hidden = true;
@@ -977,6 +1012,7 @@ if (onWatch) {
   }
 
   async function loadWatch() {
+    setWatchDetailsReady(false);
     retryWatch.disabled = true;
     watchMeta.textContent = 'Checking link…';
     const controller = new AbortController();
@@ -1045,6 +1081,7 @@ if (onWatch) {
       showViews(details.views);
     }
     await viewerBenefits;
+    setWatchDetailsReady(true);
     shareVideo.hidden = false;
     find('watch-ad-top').hidden = !viewerAds;
     find('watch-ad').hidden = !viewerAds;
@@ -1072,6 +1109,7 @@ if (onWatch) {
     }
   });
   openVideo.addEventListener('click', async () => {
+    setWatchDetailsReady(false);
     openVideo.disabled = true;
     await previewAd(10);
     find('playback-video-container').hidden = false;

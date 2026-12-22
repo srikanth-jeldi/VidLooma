@@ -19,10 +19,36 @@ val uploadSigning = listOf(
 val uploadKeystore = uploadSigning[uploadStoreFileVariable]?.let { file(it) }
 val missingUploadSettings = uploadSigning.filterValues { it == null }.keys
 
+// With neither ID configured the SDK, consent library and their manifest
+// permissions are completely absent. Never put a live unit into a debug build.
+val sampleApp = "ca-app-pub-3940256099942544~3347511713"
+val sampleBanner = "ca-app-pub-3940256099942544/9214589741"
+fun adsSetting(name: String) = providers.environmentVariable(name).orNull.orEmpty().trim()
+val adsTestFlag = adsSetting("VIDLOOMA_ADMOB_TEST")
+val testAds = adsTestFlag == "1"
+val adsApp = adsSetting("VIDLOOMA_ADMOB_APP_ID")
+val adsBanner = adsSetting("VIDLOOMA_ADMOB_WATCH_BANNER_ID")
+val adsEnabled = testAds || adsApp.isNotEmpty() || adsBanner.isNotEmpty()
+require(adsTestFlag in setOf("", "0", "1")) { "VIDLOOMA_ADMOB_TEST must be 0 or 1." }
+if (adsEnabled && !testAds) {
+    require(Regex("ca-app-pub-[0-9]{16}~[0-9]{10}").matches(adsApp) &&
+        Regex("ca-app-pub-[0-9]{16}/[0-9]{10}").matches(adsBanner) &&
+        adsApp.substringBefore('~') == adsBanner.substringBefore('/') &&
+        adsApp.substringBefore('~') != sampleApp.substringBefore('~')) {
+        "Set a matching VidLooma AdMob app ID and watch banner ID, or use VIDLOOMA_ADMOB_TEST=1 for a QA APK."
+    }
+}
+
 android {
     namespace = "com.vidlooma.vidlooma"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+    buildFeatures { buildConfig = true }
+    if (adsEnabled) {
+        sourceSets.configureEach {
+            if (name in setOf("debug", "profile", "release")) manifest.srcFile("src/admob/AndroidManifest.xml")
+        }
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -42,6 +68,9 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (adsEnabled) manifestPlaceholders["vidloomaAdMobAppId"] = sampleApp
+        buildConfigField("String", "ADS_APP_ID", if (adsEnabled) "\"$sampleApp\"" else "\"\"")
+        buildConfigField("String", "WATCH_BANNER_ID", if (adsEnabled) "\"$sampleBanner\"" else "\"\"")
     }
 
     signingConfigs {
@@ -56,7 +85,18 @@ android {
     buildTypes {
         release {
             signingConfig = signingConfigs.getByName("release")
+            if (adsEnabled && !testAds) {
+                manifestPlaceholders["vidloomaAdMobAppId"] = adsApp
+                buildConfigField("String", "ADS_APP_ID", "\"$adsApp\"")
+                buildConfigField("String", "WATCH_BANNER_ID", "\"$adsBanner\"")
+            }
         }
+    }
+}
+
+if (testAds) {
+    tasks.matching { it.name in setOf("bundleRelease", "packageReleaseBundle", "signReleaseBundle") }.configureEach {
+        doFirst { throw GradleException("Test ads are for QA APKs only. Remove VIDLOOMA_ADMOB_TEST before bundling.") }
     }
 }
 
@@ -87,6 +127,7 @@ tasks.matching { it.name in releaseArtifactTasks }.configureEach {
 }
 
 kotlin {
+    sourceSets.getByName("main").kotlin.srcDir(if (adsEnabled) "src/admob/kotlin" else "src/noads/kotlin")
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
@@ -97,6 +138,10 @@ flutter {
 }
 
 dependencies {
+    if (adsEnabled) {
+        implementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
+        implementation("com.google.android.ump:user-messaging-platform:4.0.0")
+    }
     implementation("com.android.billingclient:billing:9.2.1")
     implementation("androidx.media3:media3-transformer:1.11.1")
     implementation("androidx.webkit:webkit:1.14.0")

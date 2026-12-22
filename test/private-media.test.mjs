@@ -72,6 +72,10 @@ test('private upload converts and streams only after unlock, then respects expir
     return result;
   }
   const post = (path, status, headers, body) => http(path, status, { method: 'POST', headers, body });
+  const ads = await http('/app-ads.txt', 200);
+  assert.match(ads.headers.get('content-type'), /^text\/plain/);
+  assert.equal((await ads.text()).trim(), 'google.com, pub-9061518700917881, DIRECT, f08c47fec0942fa0');
+  assert.match(await (await http('/privacy', 200)).text(), /Google AdMob banner/);
   await post('/api/videos', 401, {}, source);
   const login = await post('/api/creator/login', 200, { 'X-Creator-Password': key });
   const admin = { Cookie: login.headers.get('set-cookie').split(';')[0] };

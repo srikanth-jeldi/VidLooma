@@ -267,6 +267,7 @@ void main() {
       fixture.purchase = {'state': 'pending'};
       await fixture.tap('Subscribe with Google Play');
       expect(fixture.account.pending, isTrue);
+      expect(fixture.account.allowAds, isFalse);
       expect(find.text('Subscribe with Google Play'), findsNothing);
       expect(fixture.lastVerification, isNull);
       fixture.receipts = [_receipt, _receipt];

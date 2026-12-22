@@ -57,7 +57,7 @@ export function createViewerApi(db, { secure, billing, registrationOpen = true }
   const benefits = viewer => billing && viewer ? billing.benefits(viewer.id) : free;
   const session = async viewer => ({
     viewer, registrationOpen, ...await benefits(viewer),
-    verificationAvailable: Boolean(billing), billingAvailable: billing?.checkoutEnabled === true,
+    verificationAvailable: Boolean(billing), billingAvailable: billing?.canCheckout(viewer?.id) === true,
   });
 
   async function handle(req, res, path) {

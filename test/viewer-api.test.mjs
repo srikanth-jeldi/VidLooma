@@ -16,7 +16,7 @@ const packageName = 'com.vidlooma.vidlooma';
 const pushEmail = 'push@vidlooma.iam.gserviceaccount.com';
 const audience = 'https://vidlooma.onrender.com/api/viewer/play/notifications';
 
-async function setup(t, { accountsOnly = false, verificationOnly = false, secure = false } = {}) {
+async function setup(t, { accountsOnly = false, verificationOnly = false, secure = false, testViewerIds } = {}) {
   const sql = new DatabaseSync(':memory:');
   const dir = new URL('../db/migrations/', import.meta.url);
   for (const migration of readdirSync(dir).filter(file => file.endsWith('.sql')).sort()) {
@@ -47,6 +47,7 @@ async function setup(t, { accountsOnly = false, verificationOnly = false, secure
   const billing = accountsOnly ? null : createPlayBilling(db, {
     VIDLOOMA_PLAY_BILLING: verificationOnly ? '0' : '1',
     VIDLOOMA_PLAY_VERIFICATION: verificationOnly ? '1' : undefined,
+    VIDLOOMA_PLAY_TEST_VIEWER_IDS: testViewerIds,
     VIDLOOMA_PLAY_TOKEN_KEY: 'de'.repeat(32),
     VIDLOOMA_PLAY_PUSH_AUDIENCE: audience, VIDLOOMA_PLAY_PUSH_EMAIL: pushEmail,
   }, {
@@ -90,8 +91,76 @@ async function setup(t, { accountsOnly = false, verificationOnly = false, secure
     const setCookie = response.headers.get('set-cookie');
     return { body: status === 204 ? null : await response.json(), cookie: setCookie?.split(';')[0], setCookie };
   }
-  return { db, record, call };
+  return { db, record, call, billing };
 }
+
+const tester = 'b17a9dfa-3d06-4531-8218-d81d6d8413cf';
+
+async function seedTester(db) {
+  // Simulate a viewer whose existing account ID is known at deployment time.
+  const auth = createViewerAuth(db);
+  const existing = await auth.register(credentials);
+  await auth.revoke(existing.token);
+  await db.query('UPDATE viewers SET id = ? WHERE id = ?', [tester, existing.viewer.id]);
+}
+
+test('test checkout is private to authenticated listed viewers and other viewers can still restore', async t => {
+  const { call, billing, db, record } = await setup(t, {
+    testViewerIds: '11111111-1111-4111-8111-111111111111, ' + tester + ' ', secure: true,
+  });
+  await seedTester(db);
+  assert.equal(billing.checkoutEnabled, false);
+  assert.equal((await call('session')).body.billingAvailable, false);
+  const login = await call('login', { data: credentials });
+  assert.equal(login.body.viewer.id, tester);
+  assert.equal(login.body.billingAvailable, true);
+  assert.equal(login.body.premiumActive, false);
+  const { token } = login.body;
+  assert.equal((await call('session', { token })).body.billingAvailable, true);
+  const { cookie } = await call('login', { data: credentials, web: true });
+  assert.equal((await call('session', { cookie })).body.billingAvailable, true);
+  await call('logout', { data: {}, token });
+  assert.equal((await call('session', { token })).body.billingAvailable, false);
+
+  const { body: other } = await call('register', {
+    data: { ...credentials, email: 'other@example.org', id: tester, viewerId: tester, billingAvailable: true },
+    status: 201,
+  });
+  assert.equal(other.billingAvailable, false);
+  assert.equal(other.verificationAvailable, true);
+  assert.ok(!JSON.stringify(other).includes(tester));
+  record.externalAccountIdentifiers = { obfuscatedExternalAccountId: other.viewer.id };
+  assert.equal((await call('verify', { token: other.token, data: { purchaseToken: payment } })).body.premiumActive, true);
+  assert.equal((await call('restore', { token: other.token, data: {} })).body.premiumActive, true);
+  const regular = await call('session', { token: other.token });
+  assert.equal(regular.body.premiumActive, true);
+  assert.equal(regular.body.billingAvailable, false);
+});
+
+test('billing off vetoes an otherwise eligible test viewer without disabling verification', async t => {
+  const { call, db } = await setup(t, { testViewerIds: tester, verificationOnly: true });
+  await seedTester(db);
+  const { body } = await call('login', { data: credentials });
+  assert.equal(body.verificationAvailable, true);
+  assert.equal(body.billingAvailable, false);
+});
+
+test('blank or malformed test lists pause all offers without exposing viewer IDs', async t => {
+  const warning = t.mock.method(console, 'warn', () => {});
+  const invalid = ['', '   ', null, tester + ',', tester + ',*', 'viewer@example.org,' + tester];
+  for (const testViewerIds of invalid) {
+    const { call, billing } = await setup(t, { testViewerIds });
+    assert.equal(billing.checkoutEnabled, false);
+    assert.equal(billing.canCheckout(tester), false);
+    const { body } = await call('session');
+    assert.equal(body.billingAvailable, false);
+    assert.equal(body.verificationAvailable, true);
+  }
+  assert.equal(warning.mock.calls.length, invalid.length);
+  for (const { arguments: args } of warning.mock.calls) {
+    assert.deepEqual(args, ['Invalid VIDLOOMA_PLAY_TEST_VIEWER_IDS. Checkout is paused.']);
+  }
+});
 
 test('Android signup, web login, restore, ad suppression, refund and account deletion share a single verified identity', async t => {
   const { call, db, record } = await setup(t, { secure: true });

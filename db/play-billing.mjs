@@ -29,6 +29,17 @@ function validToken(token) {
   return typeof token === 'string' && /^[\x21-\x7e]{1,4096}$/.test(token) && token !== '.' && token !== '..';
 }
 
+function checkoutTesters(raw) {
+  if (raw === undefined) return null;
+  const ids = typeof raw === 'string' ? raw.split(',').map(id => id.trim()) : [];
+  // An explicit blank or partially malformed list must never enable public sales.
+  if (!ids.length || !ids.every(id => uuid.test(id))) {
+    console.warn('Invalid VIDLOOMA_PLAY_TEST_VIEWER_IDS. Checkout is paused.');
+    return new Set();
+  }
+  return new Set(ids);
+}
+
 function publisherCredentials(raw) {
   try {
     const account = JSON.parse(raw);
@@ -97,6 +108,7 @@ export function createPlayBilling(db, env = process.env, options = {}) {
   // Existing subscribers still need restores, acknowledgements and RTDN when sales are paused.
   const checkoutEnabled = env.VIDLOOMA_PLAY_BILLING === '1';
   if (!checkoutEnabled && env.VIDLOOMA_PLAY_VERIFICATION !== '1') return null;
+  const testers = checkoutTesters(env.VIDLOOMA_PLAY_TEST_VIEWER_IDS);
   const audience = env.VIDLOOMA_PLAY_PUSH_AUDIENCE;
   const pushEmail = env.VIDLOOMA_PLAY_PUSH_EMAIL;
   if (!db || !/^[0-9a-f]{64}$/i.test(env.VIDLOOMA_PLAY_TOKEN_KEY || '') ||
@@ -263,7 +275,11 @@ export function createPlayBilling(db, env = process.env, options = {}) {
   }
 
   return {
-    checkoutEnabled,
+    // Keep the public flag off during a limited rollout, including on malformed lists.
+    checkoutEnabled: checkoutEnabled && testers === null,
+    canCheckout(viewerId) {
+      return checkoutEnabled && (testers === null || testers.has(viewerId));
+    },
     async verify(viewerId, token) {
       if (!uuid.test(viewerId)) throw wrongViewer();
       await refresh(viewerId, token);

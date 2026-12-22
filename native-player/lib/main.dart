@@ -172,7 +172,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     setState(() => _openingWatchLink = true);
     try {
-      await openWatchLink(link, allowAds: _account?.allowAds ?? true);
+      await openWatchLink(link, allowAds: _account?.allowAds ?? false);
     } on PlatformException catch (error) {
       _showError(error.message ?? 'Could not open the watch link.');
     } finally {

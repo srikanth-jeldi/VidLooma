@@ -43,3 +43,8 @@ A release item is complete when it works in the normal app flow and passes the l
 ## Production sign-off
 
 Verify creator signup, account isolation, upload or link registration, and playback on a second device. Confirm Free and Premium entitlement behavior, usable reporting, quota enforcement, application monitoring, and a rollback path. Publish the production links and build artifacts after those checks pass.
+## Private playback checks
+
+Use `node check-r2-video.mjs --local` for an isolated, offline test. On a workstation with existing project R2 environment settings, `node check-r2-video.mjs --r2` runs a loopback VidLooma service with the private bucket. Both modes need FFmpeg. On the deployed service image, `node check-r2-video.mjs --hosted` can use the existing upload key to check the fixed VidLooma Render origin. Keep the key in the service environment. The command does not print it. Run the hosted check only after the intended deployment is live.
+
+These checks create a short synthetic video, validate that it stays locked until the correct password is provided, decode H.264 and AAC media, compare a byte range and delete the newly created video. A cleanup failure identifies the test video for operator review. A local pass does not verify R2. Confirm actual playback on a second phone with a separate test upload.
