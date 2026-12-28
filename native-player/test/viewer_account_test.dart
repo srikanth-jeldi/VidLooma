@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vidlooma/mobile_video_home.dart';
+import 'package:vidlooma/premium_screen.dart';
 import 'package:vidlooma/viewer_account.dart';
 import 'package:vidlooma/viewer_profile.dart';
 
@@ -188,19 +189,25 @@ void main() {
       _viewer.displayName,
     );
     await tester.enterText(find.byType(TextFormField).at(1), _viewer.email);
-    await tester.enterText(find.byType(TextFormField).at(2), 'short');
+    const password = 'Test123!';
+    expect(find.text('Use at least 8 characters.'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(2), 'Test123');
     await fixture.tap('Create account');
     expect(fixture.credentials, isNull);
-    await tester.enterText(find.byType(TextFormField).at(2), _password);
+    await tester.enterText(find.byType(TextFormField).at(2), password);
     await fixture.tap('Create account');
     expect(fixture.stored, _token);
     expect(fixture.credentials, {
       'displayName': _viewer.displayName,
       'email': _viewer.email,
-      'password': _password,
+      'password': password,
     });
     expect(find.text('₹97.50'), findsOneWidget);
-    expect(find.text('₹99'), findsNothing);
+    expect(find.textContaining('₹99'), findsNothing);
+    expect(find.text('Unavailable'), findsNWidgets(2));
+    expect(find.textContaining('Compare Premium plans'), findsNothing);
+    await fixture.tap('6 months');
+    expect(find.textContaining('₹97.50 every month'), findsOneWidget);
     expect(find.text('unsupported'), findsNothing);
     await fixture.tap('Annual');
     expect(find.textContaining('₹989 every year'), findsOneWidget);
@@ -226,6 +233,56 @@ void main() {
     expect(find.byType(PremiumCrown), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'guests and free viewers compare four plans without activating checkout',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 570));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final fixture = _Fixture(tester)
+        ..stored = null
+        ..billing = false
+        ..verification = true;
+      await fixture.startProfile();
+      const plans = {
+        'Monthly': r'₹99 / $1',
+        '3 months': r'₹249 / $2.50',
+        '6 months': r'₹499 / $5',
+        'Annual': r'₹999 / $10',
+      };
+      for (final signedIn in [false, true]) {
+        if (signedIn) {
+          await tester.enterText(
+            find.byType(TextFormField).at(0),
+            _viewer.email,
+          );
+          await tester.enterText(find.byType(TextFormField).at(1), _password);
+          await fixture.tap('Sign in');
+          expect(
+            find.textContaining('Checkout is unavailable'),
+            findsOneWidget,
+          );
+        }
+        expect(find.text('Compare Premium plans'), findsOneWidget);
+        expect(find.textContaining('estimates'), findsOneWidget);
+        for (final entry in plans.entries) {
+          final option = find.widgetWithText(PlanOption, entry.key);
+          expect(
+            find.descendant(of: option, matching: find.text(entry.value)),
+            findsOneWidget,
+          );
+          await fixture.tap(entry.key);
+          expect(tester.widget<PlanOption>(option).selected, isTrue);
+        }
+        expect(find.byType(PremiumCrown), findsNothing);
+        expect(find.text('Subscribe with Google Play'), findsNothing);
+        expect(fixture.account.prices, isEmpty);
+        expect(fixture.calls.map((c) => c.method), isNot(contains('plans')));
+        expect(fixture.calls.map((c) => c.method), isNot(contains('purchase')));
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'a successful callback cannot grant access or start duplicate checkout',

@@ -1,6 +1,7 @@
 import { S3Client, ListObjectsV2Command, HeadObjectCommand, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 export async function connectStorage(env) {
   const { R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY } = env;
@@ -10,6 +11,8 @@ export async function connectStorage(env) {
   const client = new S3Client({
     endpoint: 'https://' + R2_ACCOUNT_ID + '.r2.cloudflarestorage.com',
     region: 'auto',
+    // Use R2's fixed-length Content-MD5 transport checksum instead of aws-chunked trailers.
+    requestChecksumCalculation: 'WHEN_REQUIRED',
     credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY },
   });
   const Prefix = 'demo/';
@@ -48,8 +51,9 @@ export async function connectStorage(env) {
       for (let attempt = 0; attempt < 6; attempt++) {
         const { views, etag } = await readViews(id);
         try {
+          const body = String(views + 1);
           await client.send(new PutObjectCommand({
-            ...viewsTarget(id), Body: String(views + 1),
+            ...viewsTarget(id), Body: body, ContentMD5: createHash('md5').update(body).digest('base64'),
             ...(etag ? { IfMatch: etag } : { IfNoneMatch: '*' }),
           }));
           return views + 1;
@@ -61,9 +65,27 @@ export async function connectStorage(env) {
       throw new Error('View count is temporarily busy.');
     },
     async put(id, file, size, name, retentionDays, passwordVerifier) {
-      await client.send(new PutObjectCommand({
-        ...target(id), Body: createReadStream(file), ContentLength: size, ContentType: 'video/mp4', CacheControl: 'private, no-store', Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays), ...(passwordVerifier ? { passwordverifier: passwordVerifier } : {}) },
-      }));
+      // The converted file already exists. Compute the header without buffering a whole movie.
+      const checksum = createHash('md5');
+      for await (const chunk of createReadStream(file)) checksum.update(chunk);
+      const body = createReadStream(file);
+      try {
+        await client.send(new PutObjectCommand({
+          ...target(id), Body: body, ContentLength: size, ContentMD5: checksum.digest('base64'),
+          ContentType: 'video/mp4', CacheControl: 'private, no-store',
+          Metadata: { name: encodeURIComponent(name), retentiondays: String(retentionDays),
+            ...(passwordVerifier ? { passwordverifier: passwordVerifier } : {}) },
+        }));
+      } catch (error) {
+        const known = ['AccessDenied', 'BadDigest', 'InvalidRequest', 'InvalidArgument', 'InternalError',
+          'NoSuchBucket', 'NotImplemented', 'SignatureDoesNotMatch', 'TimeoutError'];
+        const status = error.$metadata?.httpStatusCode;
+        console.error('R2 upload failed', Number.isInteger(status) ? status : 0,
+          known.includes(error.name) ? error.name : 'StorageError');
+        throw error;
+      } finally {
+        body.destroy();
+      }
     },
     async remove(id) {
       await client.send(new DeleteObjectCommand(target(id)));
