@@ -40,7 +40,7 @@ async function readForm(req, maxBytes = 8192) {
 }
 
 export function createCreatorSite(db, {
-  secure, inviteCode, premiumEntitlements = false, moderationEnabled = false, qualityEnabled = false,
+  secure, inviteCode, registrationOpen = true, premiumEntitlements = false, moderationEnabled = false, qualityEnabled = false,
   reportKey = randomBytes(32), viewerApi = null, sponsor = null,
 }) {
   const accounts = createCreatorAuth(db);
@@ -108,11 +108,17 @@ export function createCreatorSite(db, {
       attemptsByEmail.set(email, attempts + 1);
       const registration = path === '/api/studio/register';
       if (registration) {
-        if (!inviteCode) return json(res, 403, { error: 'Creator registration is currently closed.' });
-        const supplied = Buffer.from(typeof input.inviteCode === 'string' ? input.inviteCode : '');
-        const expected = Buffer.from(inviteCode);
-        if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
-          return json(res, 403, { error: 'Enter a valid creator invite code.' });
+        if (!registrationOpen) return json(res, 403, { error: 'Creator registration is currently closed.' });
+        const code = input.inviteCode ?? '';
+        if (typeof code !== 'string' || code.length > 128) {
+          return json(res, 400, { error: 'Enter a valid creator invite code or leave it blank.' });
+        }
+        if (code.trim()) {
+          const supplied = Buffer.from(code.trim());
+          const expected = Buffer.from(inviteCode || '');
+          if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+            return json(res, 403, { error: 'Enter a valid creator invite code or leave it blank.' });
+          }
         }
       }
       const session = registration ? await accounts.register(input) : await accounts.login(input);
@@ -191,7 +197,7 @@ export function createCreatorSite(db, {
         return json(res, 200, { premiumActive, sponsor: premiumActive ? null : sponsor });
       }
       if (req.method === 'GET' && path === '/api/studio/session') {
-        return json(res, 200, { session, registrationOpen: Boolean(inviteCode),
+        return json(res, 200, { session, registrationOpen, inviteAvailable: Boolean(inviteCode),
           premiumActive: await hasPremium(session) || Boolean(session && await viewerApi?.hasPremium(req)) });
       }
       if (!session) return json(res, 401, { error: 'Sign in to manage your videos.' });

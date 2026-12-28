@@ -51,6 +51,7 @@ const viewerApi = viewerAccounts ? createViewerApi(creatorDb, {
 const webPreviews = !cloud || process.env.VIDLOOMA_WEB_PREVIEWS === '1';
 const creatorSite = creatorSiteModule?.createCreatorSite(creatorDb, {
   secure: cloud, inviteCode: process.env.VIDLOOMA_CREATOR_INVITE,
+  registrationOpen: process.env.VIDLOOMA_CREATOR_REGISTRATION !== '0',
   premiumEntitlements, viewerApi, sponsor,
   moderationEnabled, qualityEnabled, reportKey: cloudKey || playbackKey,
 });
@@ -349,13 +350,14 @@ async function upload(req, res) {
     await pipeline(req, createWriteStream(source, { flags: 'wx' }));
     try {
       await convert('ffmpeg', [
-        '-nostdin', '-hide_banner', '-loglevel', 'error', '-xerror',
+        // Keep the worker bounded on small instances. Avoid inflating a phone clip to 1080p.
+        '-nostdin', '-hide_banner', '-loglevel', 'error', '-xerror', '-threads', '2', '-filter_threads', '1',
         '-protocol_whitelist', 'file', '-format_whitelist',
         'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,asf,mpegts,mpeg,flv,ogg',
         '-i', fileURLToPath(source),
         '-map', '0:V:0', '-map', '0:a:0?', '-map_metadata', '-1', '-map_chapters', '-1',
-        '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2',
-        '-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+        '-vf', "scale='min(iw,1920)':'min(ih,1080)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+        '-c:v', 'libx264', '-threads:v', '2', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
         '-movflags', '+faststart', '-fs', String(maxBytes), '-f', 'mp4', fileURLToPath(output),
       ], { timeout: 300000, windowsHide: true });
     } catch (error) {
@@ -611,7 +613,8 @@ const server = createServer(async (req, res) => {
       }).end(showPlans ? html.replace('id="premium-preview" hidden', 'id="premium-preview"')
         .replace('id="premium-status"', 'id="premium-status" hidden') : viewerAccounts
         ? html.replace('id="premium-status"', 'id="premium-status" hidden')
-          .replace('id="viewer-account" hidden', 'id="viewer-account"') : html);
+          .replace('id="viewer-account" hidden', 'id="viewer-account"')
+          .replace('id="premium-preview" hidden', 'id="premium-preview"') : html);
     }
     if (creatorSite && (path.startsWith('/api/studio/') || path.startsWith('/api/share/'))) {
       res.setHeader('Referrer-Policy', 'no-referrer');
@@ -717,6 +720,7 @@ const server = createServer(async (req, res) => {
           .replace('data-studio-src=', 'src=')
           .replace('class="creator-entry" href="/creator">Creator sign-in', 'class="creator-entry" href="/">Viewer home');
         if (qualityEnabled) html = html.replace('id="studio-quality-sources" hidden', 'id="studio-quality-sources"');
+        if (viewerAccounts) html = html.replaceAll('class="studio-viewer-plans" hidden', 'class="studio-viewer-plans"');
       } else if (creatorSite) {
         html = html.replace('class="creator-entry" href="/creator"', 'class="creator-entry" href="/studio"');
       }
@@ -735,7 +739,7 @@ const server = createServer(async (req, res) => {
       } else if (viewerAccounts && (path === '/' || watch || sharedWatch)) {
         html = html.replaceAll('href="/premium" hidden', 'href="/premium"')
           .replaceAll('<strong>Go Premium</strong><small>Explore ad-free viewing</small>',
-            '<strong>Viewer profile</strong><small>Sign in or manage Premium</small>');
+            '<strong>VidLooma Premium</strong><small>Compare plans or sign in</small>');
       }
       if (androidPlayReady && (watch || sharedWatch)) {
         html = html.replace('id="watch-android"', 'id="watch-android" data-play-ready');

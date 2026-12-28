@@ -86,6 +86,13 @@ body.studio-page {
 #studio .studio-primary:hover:not(:disabled) { filter: brightness(1.08); }
 .studio-auth-form .studio-primary { width: 100%; }
 #studio .studio-legacy { margin-top: 19px; font-size: .85rem; }
+#studio .studio-auth-card .studio-viewer-plans {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 16px; padding: 12px 16px; border-radius: 14px;
+  background: linear-gradient(105deg, #412b22, #2e1d36); border: 1px solid #83613d;
+  text-decoration: none; font-weight: 650; color: #ffe1a8;
+}
+#studio .studio-workspace-nav .studio-viewer-plans { color: #ffe1a8; }
 #studio-status:not(:empty) {
   margin-top: 14px; color: #e5d3ff; padding: 10px 12px; border-radius: 10px;
   background: #262037; overflow-wrap: anywhere; font-size: .9rem;
