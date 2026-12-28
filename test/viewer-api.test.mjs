@@ -98,6 +98,63 @@ async function setup(t, { accountsOnly = false, verificationOnly = false, secure
   return { db, record, call, billing, setModerator: enabled => { isModerator = enabled; } };
 }
 
+const studioHeaders = { 'Content-Type': 'application/json', 'X-VidLooma-Action': 'studio' };
+
+test('Studio allows an empty invite, checks a supplied code and keeps registration separate from admin and viewer access', async t => {
+  const { call, db } = await setup(t, {
+    accountsOnly: true, secure: true, studioOptions: { inviteCode: 'test-code', moderationEnabled: true },
+  });
+  const session = (await call('/api/studio/session')).body;
+  assert.equal(session.registrationOpen, true);
+  assert.equal(session.inviteAvailable, true);
+  const data = { ...credentials, channelName: 'New creator', password: 'eight888', inviteCode: '' };
+  const register = (overrides, status) => call('/api/studio/register', {
+    headers: studioHeaders, data: { ...data, ...overrides }, status,
+  });
+  const short = await register({ password: 'seven77' }, 400);
+  assert.match(short.body.error, /at least 8 characters/);
+  await register({ password: '😀'.repeat(7) }, 400);
+  await register({ inviteCode: 'incorrect' }, 403);
+  await register({ inviteCode: true }, 400);
+  const account = await register({ isModerator: true, premiumActive: true, managedQuotaBytes: 1000 }, 201);
+  assert.match(account.setCookie, /^vidlooma_studio=.+Path=\/api\/studio; HttpOnly; SameSite=Strict;.* Secure$/);
+  const { cookie } = account;
+  const created = (await call('/api/studio/session', { cookie })).body;
+  assert.equal(created.session.creator.id, account.body.creator.id);
+  assert.equal(created.premiumActive, false);
+  assert.equal((await db.query('SELECT managed_quota_bytes FROM creators'))[0].managed_quota_bytes, 0);
+  assert.equal((await call('session', { cookie })).body.viewer, null);
+  await call('/api/admin/moderation/reports', { cookie, status: 401 });
+  await call('/api/studio/logout', { headers: studioHeaders, cookie, data: {} });
+  assert.equal((await call('/api/studio/session', { cookie })).body.session, null);
+  const login = await call('/api/studio/login', { headers: studioHeaders, data });
+  assert.equal(login.body.creator.id, account.body.creator.id);
+  await register({ email: 'another@example.org', inviteCode: undefined }, 201);
+});
+
+test('Studio can open without a configured invite and close independently of the invite', async t => {
+  const open = await setup(t, { accountsOnly: true });
+  const session = (await open.call('/api/studio/session')).body;
+  assert.equal(session.registrationOpen, true);
+  assert.equal(session.inviteAvailable, false);
+  const data = { ...credentials, channelName: 'Channel' };
+  await open.call('/api/studio/register', { headers: studioHeaders, data, status: 201 });
+  const closed = await setup(t, { accountsOnly: true, studioOptions: { registrationOpen: false, inviteCode: 'test-code' } });
+  assert.equal((await closed.call('/api/studio/session')).body.registrationOpen, false);
+  await closed.call('/api/studio/register', {
+    headers: studioHeaders, data: { ...data, inviteCode: 'test-code' }, status: 403,
+  });
+  assert.deepEqual(await closed.db.query('SELECT id FROM creators'), []);
+});
+
+test('Viewer registration accepts eight characters and rejects seven without opening Studio access', async t => {
+  const { call } = await setup(t, { accountsOnly: true, secure: true });
+  await call('register', { data: { ...credentials, password: 'seven77' }, status: 400 });
+  const { cookie } = await call('register', { data: { ...credentials, password: 'eight888' }, web: true, status: 201 });
+  assert.ok((await call('session', { cookie })).body.viewer);
+  assert.equal((await call('/api/studio/session', { cookie })).body.session, null);
+});
+
 test('studio links enforce creator ownership and report, hide, restore and delete a shared video', async t => {
   const inviteCode = 'test-only';
   const { call, setModerator } = await setup(t, {

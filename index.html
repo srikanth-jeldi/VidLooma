@@ -147,19 +147,20 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
     </form>
     <form class="studio-auth-form" id="studio-register" aria-labelledby="studio-register-title" hidden>
       <h2 id="studio-register-title">Create a creator account</h2>
-      <p class="studio-description">Have your creator invite code ready.</p>
+      <p class="studio-description">Set up your channel and share your first video link.</p>
       <div class="studio-form-fields">
         <div class="studio-form-pair">
           <label>Display name <input name="displayName" required maxlength="120" autocomplete="nickname"></label>
           <label>Channel name <input name="channelName" required maxlength="120"></label>
         </div>
         <label>Email <input name="email" type="email" required maxlength="254" autocomplete="email" placeholder="you@example.com"></label>
-        <label>Password <input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"></label>
-        <label>Creator invite code <input name="inviteCode" type="password" required maxlength="128" autocomplete="off"></label>
+        <label>Password <input name="password" type="password" required minlength="8" maxlength="128" autocomplete="new-password" placeholder="At least 8 characters"></label>
+        <label id="studio-invite" hidden>Creator invite code (optional) <input name="inviteCode" type="password" maxlength="128" autocomplete="off" disabled></label>
       </div>
       <button class="studio-primary" type="submit">Create account</button>
     </form>
     <div id="studio-auth-status"><p id="studio-status" role="status"></p></div>
+    <a class="studio-viewer-plans" hidden href="/premium">♛ Viewer Premium plans <span aria-hidden="true">→</span></a>
     <p class="studio-legacy"><a href="/creator">Open legacy upload dashboard</a></p>
   </div>
 </div>
@@ -178,6 +179,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
       <a href="#studio-add">Share a video</a>
       <a href="#studio-library-section">Video library</a>
       <a href="#studio-account" id="studio-account-link">Account settings</a>
+      <a class="studio-viewer-plans" hidden href="/premium">♛ Viewer Premium</a>
     </nav>
   </div>
   <div id="studio-library-status"></div>
@@ -287,7 +289,7 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 <button type="submit">Sign in to upload</button>
 <p id="login-status" role="status"></p>
 </form>
-<button id="creator-logout" type="button" hidden>Sign out</button>
+<button id="creator-logout" hidden type="button">Sign out</button>
 <form class="panel" id="form">
 <label for="link-password">Link password (optional)</label>
 <input id="link-password" type="password" minlength="8" maxlength="64" autocomplete="new-password">
@@ -543,8 +545,8 @@ async function readViewerBenefits() {
     const profile = find(onWatch ? 'watch-premium' : 'home-premium');
     if (premiumActive === true && !viewerPremium) profile.hidden = true;
     if (profile.getAttribute('href') === '/premium') {
-      profile.querySelector('strong').textContent = viewerPremium ? '♛ VidLooma Premium' : 'Viewer profile';
-      profile.querySelector('small').textContent = viewerPremium ? 'Ad-free viewing · Manage your plan' : 'Sign in or manage Premium';
+      profile.querySelector('strong').textContent = viewerPremium ? '♛ VidLooma Premium' : 'VidLooma Premium';
+      profile.querySelector('small').textContent = viewerPremium ? 'Ad-free viewing · Manage your plan' : 'Compare plans or sign in';
     } else if (viewerPremium) profile.hidden = true;
   }
 }
@@ -1512,11 +1514,13 @@ if (onStudio) {
   }
 
   async function refreshStudio() {
-    const { session, registrationOpen, premiumActive } = await studioRequest('/session');
+    const { session, registrationOpen, inviteAvailable, premiumActive } = await studioRequest('/session');
     studioPremium = Boolean(session) && premiumActive === true;
     find('studio-premium-crown').hidden = !studioPremium;
     find('studio-auth-loading').hidden = true;
     find('studio-auth-switch').hidden = !registrationOpen;
+    find('studio-invite').hidden = !inviteAvailable;
+    register.elements.inviteCode.disabled = !inviteAvailable;
     auth.hidden = Boolean(session);
     find('studio-library').hidden = !session;
     find(session ? 'studio-library-status' : 'studio-auth-status').append(status);

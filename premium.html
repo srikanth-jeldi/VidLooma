@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Premium · VidLooma</title>
-  <meta name="description" content="VidLooma Premium availability.">
+  <meta name="description" content="Compare VidLooma Premium plans, sign in to your viewer profile and check your ad-free access.">
   <link rel="stylesheet" href="/premium.css">
   <link rel="preload" as="image" href="/premium-hero.webp">
 </head>
@@ -15,6 +15,7 @@
     </a>
     <nav class="premium-navigation" aria-label="Return navigation">
       <a href="/" id="premium-back" hidden>Back to video</a>
+      <a href="#viewer-account" id="profile-link" hidden>Viewer profile</a>
       <a href="/">Return to VidLooma</a>
     </nav>
   </header>
@@ -29,7 +30,36 @@
       <h2 id="premium-availability-title">Premium is currently unavailable</h2>
       <p>Video playback is available on the free app.</p>
     </section>
-    <section class="premium-plans" id="viewer-account" hidden aria-labelledby="viewer-title">
+    <section class="premium-plans" id="premium-preview" hidden aria-labelledby="premium-terms">
+      <h2 id="premium-terms">Compare plans</h2>
+      <p id="plan-note">Full price per plan in INR and USD</p>
+      <fieldset class="premium-options" aria-describedby="plan-note">
+        <legend class="visually-hidden">Premium subscription term</legend>
+        <label class="premium-option">
+          <input type="radio" name="premium-term" value="monthly" data-months="1" checked>
+          <span>Monthly</span>
+          <span class="premium-price"><span class="premium-inr">₹99</span> <span class="premium-usd">/ $1</span></span>
+        </label>
+        <label class="premium-option">
+          <input type="radio" name="premium-term" value="three-months" data-months="3">
+          <span>3 months</span>
+          <span class="premium-price"><span class="premium-inr">₹249</span> <span class="premium-usd">/ $2.50</span></span>
+        </label>
+        <label class="premium-option">
+          <input type="radio" name="premium-term" value="six-months" data-months="6">
+          <span>6 months</span>
+          <span class="premium-price"><span class="premium-inr">₹499</span> <span class="premium-usd">/ $5</span></span>
+        </label>
+        <label class="premium-option">
+          <input type="radio" name="premium-term" value="annual" data-months="12">
+          <span>Annual</span>
+          <span class="premium-price"><span class="premium-inr">₹999</span> <span class="premium-usd">/ $10</span></span>
+        </label>
+      </fieldset>
+      <output id="monthly-rate" aria-live="polite"></output>
+      <p class="checkout-note" id="checkout-state">New subscriptions are currently unavailable. You can keep watching for free.</p>
+    </section>
+    <section class="premium-plans" id="viewer-account" hidden aria-labelledby="viewer-title" tabindex="-1">
       <p class="profile-kicker">Viewer account</p>
       <h2 id="viewer-title">Your profile</h2>
       <div id="viewer-auth" hidden>
@@ -42,7 +72,7 @@
         <form id="viewer-register" method="post" hidden>
           <label>Display name<input name="displayName" maxlength="80" autocomplete="nickname" required></label>
           <label>Email<input type="email" name="email" autocomplete="username" maxlength="254" required></label>
-          <label>Password<input type="password" name="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters" required></label>
+          <label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" placeholder="At least 8 characters" required></label>
           <button>Create account</button>
           <button type="button" id="to-login" class="secondary">Already registered? Sign in</button>
         </form>
@@ -50,7 +80,12 @@
       <div id="viewer-details" hidden>
         <p id="viewer-email"></p>
         <div class="plan-state">
-          <strong id="viewer-badge"></strong>
+          <strong>
+            <span id="viewer-crown" hidden aria-hidden="true">
+              <svg viewBox="0 0 26 26" width="24" height="24" fill="currentColor"><path d="M4 19 1 6l7 5 5-9 5 9 7-5-3 13z"/><rect x="4" y="21" width="18" height="3" rx="1.5"/></svg>
+            </span>
+            <span id="viewer-badge"></span>
+          </strong>
           <p id="viewer-info"></p>
           <a id="viewer-manage" href="https://play.google.com/store/account/subscriptions?sku=vidlooma_premium&amp;package=com.vidlooma.vidlooma" rel="noreferrer">Manage in Google Play</a>
         </div>
@@ -67,39 +102,32 @@
       </div>
       <p role="status" id="viewer-message">Checking your account…</p>
       <button id="viewer-retry" hidden>Try again</button>
+      <details id="restore-guide" hidden>
+        <summary>How to restore purchases</summary>
+        <p>On Android, use the Google Play account you purchased with. Sign in to the same VidLooma viewer profile, open your profile and tap <strong>Restore purchases</strong>.</p>
+        <p>Once Google Play confirms your subscription, refresh this page to check your crown and ad-free access.</p>
+      </details>
       <div class="premium-availability"><a href="/privacy">Privacy</a> · <a href="/support">Help &amp; refunds</a> · <a href="/studio">Creator Studio</a></div>
-    </section>
-    <section class="premium-plans" id="premium-preview" hidden aria-labelledby="premium-terms">
-      <h2 id="premium-terms">Premium plan preview</h2>
-      <fieldset class="premium-options">
-        <legend class="visually-hidden">Premium subscription term</legend>
-        <label class="premium-option">
-          <input type="radio" name="premium-term" value="monthly" checked>
-          <span>Monthly</span>
-          <span class="premium-price"><span class="premium-inr">₹99</span> <span class="premium-usd">/ $1</span></span>
-        </label>
-        <label class="premium-option">
-          <input type="radio" name="premium-term" value="three-months">
-          <span>3 months</span>
-          <span class="premium-price"><span class="premium-inr">₹249</span> <span class="premium-usd">/ $2.50</span></span>
-        </label>
-        <label class="premium-option">
-          <input type="radio" name="premium-term" value="six-months">
-          <span>6 months</span>
-          <span class="premium-price"><span class="premium-inr">₹499</span> <span class="premium-usd">/ $5</span></span>
-        </label>
-        <label class="premium-option">
-          <input type="radio" name="premium-term" value="annual">
-          <span>Annual</span>
-          <span class="premium-price"><span class="premium-inr">₹999</span> <span class="premium-usd">/ $10</span></span>
-        </label>
-      </fieldset>
-      <p class="premium-availability">Prices shown in INR and USD. Checkout isn’t available yet.</p>
     </section>
   </main>
   <script>
     const el = id => document.getElementById(id);
+    const terms = [...document.querySelectorAll('input[name="premium-term"]')];
+    function showRate() {
+      const term = terms.find(item => item.checked);
+      const price = term.closest('label');
+      const months = Number(term.dataset.months);
+      const perMonth = selector => {
+        const total = Number(price.querySelector(selector).textContent.replace(/[^0-9.]/g, ''));
+        return (total / months).toFixed(2).replace(/\.00$/, '');
+      };
+      el('monthly-rate').textContent = (months === 1 ? 'Monthly rate' : 'Monthly equivalent')
+        + ' · ₹' + perMonth('.premium-inr') + ' / $' + perMonth('.premium-usd');
+    }
+    for (const term of terms) term.onchange = showRate;
+    showRate();
     if (!el('viewer-account').hidden) {
+      el('profile-link').hidden = false;
       const login = el('viewer-login');
       const register = el('viewer-register');
       const message = el('viewer-message');
@@ -121,16 +149,25 @@
         for (const form of document.forms) form.reset();
         formMode(false);
         el('viewer-email').textContent = data.viewer?.email || '';
+        el('viewer-crown').hidden = !(data.viewer && data.premiumActive === true);
         el('viewer-badge').textContent = '';
         el('viewer-info').textContent = '';
+        el('restore-guide').hidden = !data.verificationAvailable;
+        el('checkout-state').textContent = data.viewer && data.premiumActive
+          ? 'Comparing plans here does not change your subscription. Manage it in Google Play.'
+          : data.billingAvailable
+          ? 'Open your VidLooma profile on Android to subscribe. Google Play shows the final price in your region.'
+          : 'New subscriptions are currently unavailable. You can keep watching for free.';
+        if (location.hash === '#delete') el('viewer-account').scrollIntoView();
         if (!data.viewer) return;
         title.textContent = data.viewer.displayName;
-        el('viewer-badge').textContent = data.premiumActive ? '♛ VidLooma Premium' : 'Free viewer';
+        const current = terms.find(term => term.value === data.basePlanId);
+        const planName = data.premiumActive && current ? ' · ' + current.nextElementSibling.textContent : '';
+        el('viewer-badge').textContent = data.premiumActive ? 'VidLooma Premium' + planName : 'Free viewer';
         el('viewer-info').textContent = data.premiumActive
           ? 'Ad-free access through ' + new Date(data.expiresAtMs).toLocaleString() + '.'
-          : data.billingAvailable ? 'Open your Android profile to choose a plan or restore a Google Play purchase.'
-          : data.verificationAvailable ? 'New subscriptions are paused. Existing subscribers can manage their plan in Google Play.'
-          : 'Premium checkout is currently unavailable. You can still watch videos for free.';
+          : data.verificationAvailable ? 'Already subscribed? Restore purchases in your Android profile.'
+          : 'Subscription verification is currently unavailable. Please check again later.';
         el('viewer-manage').hidden = !(data.verificationAvailable || data.billingAvailable || data.premiumActive);
         if (location.hash === '#delete') el('viewer-delete').open = true;
       }

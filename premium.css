@@ -64,24 +64,44 @@ a { color: inherit; }
   margin: 0 0 24px; font-size: clamp(1.7rem, 3.15vw, 2.8rem);
   letter-spacing: -.052em; line-height: 1.1; text-wrap: balance;
 }
-.premium-options { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 11px; }
+.premium-layout:has(#viewer-account:not([hidden])) .premium-hero {
+  min-height: 210px; background-color: #180e22;
+}
+.premium-layout:has(#viewer-account:not([hidden])) .premium-hero::before {
+  background-position: right 42%; background-size: 72% auto;
+}
+.premium-layout:has(#viewer-account:not([hidden])) .premium-hero::after {
+  background: linear-gradient(0deg, #180e22, transparent 48%), linear-gradient(90deg, #180e22 5%, #180e22de 31%, transparent 74%);
+}
+.premium-layout:has(#viewer-account:not([hidden])) .premium-hero-copy { padding: 32px clamp(24px, 3vw, 42px) 18px; }
+.premium-layout:has(#viewer-account:not([hidden])) h1 { font-size: clamp(2.8rem, 4.8vw, 4rem); }
+#premium-preview {
+  background: linear-gradient(160deg, #180e22, #201731);
+  color-scheme: dark; color: #fdf8ff; padding: 20px clamp(24px, 3vw, 42px) 32px;
+}
+#premium-terms { font-size: 1.5rem; letter-spacing: -.035em; margin-bottom: 5px; }
+#plan-note, .checkout-note { color: #d3c6e1; font-size: .9rem; margin: 0; }
+.premium-options { min-width: 0; margin: 17px 0; padding: 0; border: 0; display: grid; gap: 10px; }
 .premium-option {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px;
-  min-height: 62px; padding: 12px 14px; cursor: pointer; font-size: 1.02rem; font-weight: 740;
-  color: #2e2047; border: 1px solid #ac97c3; border-radius: 13px; background: #fff9fc;
+  min-height: 56px; padding: 12px 14px; cursor: pointer; font-size: 1.02rem; font-weight: 700;
+  color: #fff9ff; border: 1px solid #655078; border-radius: 13px; background: #281c38;
 }
-.premium-option:hover { background: #fff; border-color: #755497; }
-.premium-option:has(input:checked) { background: #f2e6ff; border-color: #6d479c; box-shadow: inset 3px 0 #7146a2; }
-.premium-option input { width: 19px; height: 19px; margin: 0; accent-color: #674294; }
+.premium-option:hover { background: #37294a; border-color: #c9a8ea; }
+.premium-option:has(input:checked) {
+  background: linear-gradient(100deg, #4a3039, #30213f); border-color: #f4c77d;
+  box-shadow: inset 3px 0 #f4c77d;
+}
+.premium-option input { width: 19px; height: 19px; margin: 0; accent-color: #ffce8b; }
 .premium-price { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.premium-inr { color: #33204e; font-size: 1.05rem; font-weight: 780; }
-.premium-usd { color: #514465; font-size: .86rem; font-weight: 630; }
+.premium-inr { color: #ffdfad; font-size: 1.05rem; font-weight: 780; }
+.premium-usd { color: #ddd0ee; font-size: .86rem; font-weight: 630; }
+#monthly-rate { color: #ffe0a9; font-weight: 700; font-size: .94rem; margin-bottom: 6px; }
 .premium-availability {
   margin: 22px 0 0; padding-top: 16px; border-top: 1px solid #c7b5d0; color: #564267; font-size: .88rem;
 }
 .premium-header :focus-visible, .premium-option input:focus-visible { outline: 2px solid #ffeab5; outline-offset: 4px; }
-.premium-option input:focus-visible { outline-color: #684390; }
-#viewer-account { overflow-wrap: anywhere; }
+#viewer-account { overflow-wrap: anywhere; scroll-margin-top: 16px; }
 #viewer-account .profile-kicker { margin: 0 0 10px; color: #69428f; text-transform: uppercase; letter-spacing: .14em; font-size: .74rem; font-weight: 780; }
 #viewer-account form { display: grid; gap: 15px; }
 #viewer-account label { font-size: .9rem; font-weight: 650; }
@@ -96,17 +116,20 @@ a { color: inherit; }
 #viewer-account .danger { background: #8d204a; }
 #viewer-account :focus-visible { outline: 3px solid #8332b9; outline-offset: 3px; }
 #viewer-account .plan-state { background: #211331; padding: 22px; border-radius: 17px; color: #f3e9fb; margin: 20px 0; font-size: .92rem; }
-#viewer-account .plan-state strong { color: #ffda8d; font-size: 1.18rem; }
+#viewer-account .plan-state strong { display: flex; gap: 8px; align-items: center; color: #ffda8d; font-size: 1.18rem; }
+#viewer-crown svg { display: block; }
 #viewer-account .plan-state a { color: #a4f6e6; }
 #viewer-account details { margin-top: 18px; font-size: .92rem; }
 #viewer-account summary { cursor: pointer; padding-block: 8px; }
+#restore-guide summary { color: #522e88; font-weight: 700; }
+#restore-guide p { margin: 8px 0; }
 #viewer-account label.confirm { display: flex; align-items: start; gap: 9px; }
 #viewer-account input[type=checkbox] { width: 18px; height: 18px; flex: none; }
 #viewer-message { font-weight: 650; font-size: .92rem; color: #7a1a4a; }
 #viewer-message:empty { margin: 0; }
-@media (max-width: 780px) {
-  .premium-layout:has(#viewer-account:not([hidden])) .premium-hero { min-height: 186px; }
-  .premium-layout:has(#viewer-account:not([hidden])) .premium-hero h1 { font-size: 2.7rem; }
+@media (min-width: 781px) {
+  #viewer-account { grid-column: 2; grid-row: 1 / span 2; }
+  #profile-link { display: none; }
 }
 .visually-hidden {
   width: 1px; height: 1px; position: absolute; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -114,10 +137,13 @@ a { color: inherit; }
 @media (max-width: 780px) {
   .premium-header, .premium-layout { width: min(calc(100% - 32px), 550px); }
   .premium-header { min-height: 76px; padding-block: 12px; }
+  .premium-navigation:has(#profile-link:not([hidden])) a:last-child { display: none; }
   .premium-layout { grid-template-columns: minmax(0, 1fr); border-radius: 21px; margin-bottom: 27px; }
   .premium-hero { min-height: clamp(300px, 80vw, 410px); }
   .premium-hero::before { background-position: 50% 39%; }
   .premium-hero h1 { font-size: clamp(2.9rem, 10vw, 4.7rem); }
+  .premium-layout:has(#viewer-account:not([hidden])) .premium-hero { min-height: 170px; }
+  .premium-layout:has(#viewer-account:not([hidden])) h1 { font-size: clamp(2.1rem, 9vw, 2.85rem); }
   .premium-plans h2 { margin-bottom: 18px; }
 }
 @media (max-width: 380px) {
@@ -125,5 +151,7 @@ a { color: inherit; }
   .premium-navigation a { font-size: .77rem; padding-inline: 9px; }
   .premium-hero-copy { padding: 24px; }
   .premium-plans { padding: 21px; }
-  .premium-option { gap: 8px; padding-inline: 11px; }
+  #premium-preview { padding-inline: 18px; }
+  .premium-option { gap: 8px; padding-inline: 10px; font-size: .94rem; }
+  .premium-price { flex-direction: column; align-items: end; gap: 0; }
 }

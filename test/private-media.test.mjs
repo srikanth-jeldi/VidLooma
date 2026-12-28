@@ -87,6 +87,9 @@ test('private upload converts and streams only after unlock, then respects expir
   await post('/api/videos', 401, {}, source);
   const login = await post('/api/creator/login', 200, { 'X-Creator-Password': key });
   const admin = { Cookie: login.headers.get('set-cookie').split(';')[0] };
+  const adminPage = await (await http('/creator', 200, { headers: admin })).text();
+  assert.match(adminPage, /<button id="creator-logout" type="button">Sign out/);
+  assert.match(await (await http('/creator', 200)).text(), /id="creator-logout" hidden/);
   const name = 'Synthetic video · పరీక్ష.avi';
   const password = { 'X-Video-Password': encodeURIComponent('Private clip 🔐') };
   const upload = await post('/api/videos', 201, {
@@ -125,6 +128,7 @@ test('private upload converts and streams only after unlock, then respects expir
   await writeFile(join(dir, 'received.mp4'), bytes);
   const decoded = await ffmpeg('-xerror', '-i', 'received.mp4', '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-');
   assert.match(decoded.stderr, /Video: h264/);
+  assert.match(decoded.stderr, /Video: h264[^\n]*160x90\b/);
   assert.match(decoded.stderr, /Audio: aac/);
   for (const [range, start, end] of [
     ['bytes=128-511', 128, 511], ['bytes=-128', bytes.length - 128, bytes.length - 1],
@@ -182,5 +186,7 @@ test('private upload converts and streams only after unlock, then respects expir
   const final = await inventory();
   assert.equal(final.total, 0);
   assert.equal(final.used, 0);
+  const logout = await post('/api/creator/logout', 200, { ...admin, 'X-Vidlooma-Action': 'logout' });
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/i);
   assert.deepEqual(await readdir(videos), []);
 });

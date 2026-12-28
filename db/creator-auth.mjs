@@ -39,8 +39,8 @@ async function derivePassword(password, salt) {
 }
 
 export async function makePasswordVerifier(password) {
-  if (!validPasswordSize(password) || Array.from(password).length < 12) {
-    throw new CreatorAuthError(400, 'Use at least 12 characters and at most 256 bytes for your password.');
+  if (!validPasswordSize(password) || Array.from(password).length < 8) {
+    throw new CreatorAuthError(400, 'Use at least 8 characters and at most 256 bytes for your password.');
   }
   const salt = randomBytes(16);
   const hash = await derivePassword(password, salt);
