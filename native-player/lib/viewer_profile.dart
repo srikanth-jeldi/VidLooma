@@ -8,6 +8,16 @@ import 'viewer_account.dart';
 import 'watch_link.dart';
 
 const _gold = Color(0xffffcf92);
+const _minimumPasswordLength = 8;
+const _passwordHint = 'Use at least $_minimumPasswordLength characters.';
+
+// Display only. Never populate ViewerAccount.prices with these amounts.
+const _referencePrices = {
+  PremiumPlan.monthly: r'₹99 / $1',
+  PremiumPlan.quarterly: r'₹249 / $2.50',
+  PremiumPlan.halfYearly: r'₹499 / $5',
+  PremiumPlan.yearly: r'₹999 / $10',
+};
 
 class PremiumCrown extends StatelessWidget {
   const PremiumCrown({super.key});
@@ -162,43 +172,64 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
     }
   }
 
-  Widget _plans(BuildContext context) {
-    final prices = account.prices;
+  Widget _plans(BuildContext context, {required bool compareOnly}) {
+    final prices = compareOnly ? _referencePrices : account.prices;
     final plan = prices.containsKey(selected) ? selected! : prices.keys.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Choose a plan', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          compareOnly ? 'Compare Premium plans' : 'Choose a plan',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        if (compareOnly) ...[
+          const SizedBox(height: 6),
+          const Text(
+            'Watch shared videos ad-free and get a crown on your profile. '
+            'Prices below are estimates for India and the US. '
+            'Google Play shows your local price before you subscribe.',
+          ),
+        ],
         const SizedBox(height: 12),
         for (final option in PremiumPlan.values)
-          if (prices.containsKey(option))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: PlanOption(
-                label: option.label,
-                price: prices[option]!,
-                selected: plan == option,
-                onSelected: account.busy
-                    ? null
-                    : () => setState(() => selected = option),
-              ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: PlanOption(
+              label: option.label,
+              price: prices[option] ?? 'Unavailable',
+              selected: plan == option,
+              onSelected: account.busy || !prices.containsKey(option)
+                  ? null
+                  : () => setState(() => selected = option),
             ),
-        Text(
-          'Google Play charges ${prices[plan]} every ${plan.period}. '
-          'Renews automatically until you cancel in Google Play. '
-          'Premium is optional. You can keep watching for free.',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.45),
-        ),
-        const SizedBox(height: 14),
-        FilledButton(
-          onPressed: account.busy ? null : () => account.purchase(plan),
-          style: FilledButton.styleFrom(
-            backgroundColor: _gold,
-            foregroundColor: const Color(0xff22172d),
-            minimumSize: const Size.fromHeight(52),
           ),
-          child: const Text('Subscribe with Google Play'),
-        ),
+        if (compareOnly)
+          Text(
+            account.viewer == null
+                ? 'Sign in to check availability. Comparing plans won’t start a subscription.'
+                : 'For comparison only. Checkout is unavailable.',
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: _gold),
+          )
+        else ...[
+          Text(
+            'Google Play charges ${prices[plan]} every ${plan.period}. '
+            'Renews automatically until you cancel in Google Play. '
+            'Premium is optional. You can keep watching for free.',
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(height: 1.45),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed: account.busy ? null : () => account.purchase(plan),
+            style: FilledButton.styleFrom(
+              backgroundColor: _gold,
+              foregroundColor: const Color(0xff22172d),
+              minimumSize: const Size.fromHeight(52),
+            ),
+            child: const Text('Subscribe with Google Play'),
+          ),
+        ],
       ],
     );
   }
@@ -264,9 +295,17 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
             canVerify
                 ? 'New subscriptions are paused. You can still restore a previous purchase.'
                 : 'You can keep watching for free. Google Play subscriptions are currently unavailable.',
-          )
-        else if (!account.premium && canVerify && account.prices.isNotEmpty)
-          _plans(context),
+          ),
+        if (!account.premium && !account.pending && account.connected) ...[
+          if (!account.billingAvailable ||
+              (!account.busy &&
+                  account.prices.isEmpty &&
+                  !account.restoreRequired)) ...[
+            const SizedBox(height: 16),
+            _plans(context, compareOnly: true),
+          ] else if (!account.restoreRequired && account.prices.isNotEmpty)
+            _plans(context, compareOnly: false),
+        ],
         const SizedBox(height: 12),
         if (canVerify)
           OutlinedButton(
@@ -371,8 +410,11 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
                         onPressed: account.busy ? null : account.signOut,
                         child: const Text('Sign out on this device'),
                       )
-                    else if (account.connected)
+                    else if (account.connected) ...[
                       _ViewerLogin(account: account),
+                      const Divider(height: 28),
+                      _plans(context, compareOnly: true),
+                    ],
                     TextButton(
                       onPressed: _privacy,
                       child: const Text('Privacy Policy'),
@@ -496,7 +538,8 @@ class _ViewerLoginState extends State<_ViewerLogin> {
               decoration: InputDecoration(
                 labelText: 'Password',
                 border: const OutlineInputBorder(),
-                helperText: register ? 'Use at least 12 characters.' : null,
+                helperText: register ? _passwordHint : null,
+                helperMaxLines: 3,
                 errorMaxLines: 3,
                 suffixIcon: IconButton(
                   tooltip: _visible ? 'Hide password' : 'Show password',
@@ -509,8 +552,9 @@ class _ViewerLoginState extends State<_ViewerLogin> {
               validator: (value) {
                 final password = value ?? '';
                 if (password.isEmpty) return 'Enter your password.';
-                if (register && password.runes.length < 12) {
-                  return 'Use at least 12 characters.';
+                if (register &&
+                    password.runes.length < _minimumPasswordLength) {
+                  return _passwordHint;
                 }
                 if (utf8.encode(password).length > 256) {
                   return 'Use a shorter password.';
