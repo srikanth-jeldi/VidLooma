@@ -40,6 +40,7 @@ test('private upload converts and streams only after unlock, then respects expir
     'studio.css', 'viewer.css', 'premium.css', 'vidlooma-white.png', 'studio-hero.webp',
     'native-player/assets/premium-hero.webp', 'native-player/assets/mobile-home-hero.webp',
     'db/d1.mjs', 'db/creator-auth.mjs', 'db/play-billing.mjs', 'db/viewer-api.mjs', 'db/viewer-auth.mjs', 'db/sponsor.mjs',
+    'db/android-links.mjs',
   ]) {
     await mkdir(dirname(join(dir, file)), { recursive: true });
     await copyFile(join(root, file), join(dir, file));
@@ -57,8 +58,12 @@ test('private upload converts and streams only after unlock, then respects expir
   await writeFile(stale + '.views', '12');
   await utimes(stale + '.mp4', expired, expired);
   const key = randomBytes(32).toString('hex');
+  const certificates = ['AA', 'BB', 'CC'].map(byte => Array(32).fill(byte).join(':'));
   child = spawn(process.execPath, ['server.mjs'], {
-    ...options, env: { ...env, PORT: '0', VIDLOOMA_CLOUD: '0', VIDLOOMA_UPLOAD_KEY: key, VIDLOOMA_AUTO_CLEANUP: '1' },
+    ...options, env: {
+      ...env, PORT: '0', VIDLOOMA_CLOUD: '0', VIDLOOMA_UPLOAD_KEY: key, VIDLOOMA_AUTO_CLEANUP: '1',
+      VIDLOOMA_ANDROID_APP_SIGNING_SHA256: certificates.join(','),
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   const [startup] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(15_000) });
@@ -72,6 +77,9 @@ test('private upload converts and streams only after unlock, then respects expir
     return result;
   }
   const post = (path, status, headers, body) => http(path, status, { method: 'POST', headers, body });
+  const links = await http('/.well-known/assetlinks.json', 200);
+  assert.match(links.headers.get('content-type'), /^application\/json/);
+  assert.deepEqual((await links.json())[0].target.sha256_cert_fingerprints, certificates);
   const ads = await http('/app-ads.txt', 200);
   assert.match(ads.headers.get('content-type'), /^text\/plain/);
   assert.equal((await ads.text()).trim(), 'google.com, pub-9061518700917881, DIRECT, f08c47fec0942fa0');

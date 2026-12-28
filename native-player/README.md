@@ -31,7 +31,9 @@ Set the following in the build process environment, using the upload key registe
 - `VIDLOOMA_ANDROID_UPLOAD_KEY_ALIAS`
 - `VIDLOOMA_ANDROID_UPLOAD_KEY_PASSWORD`
 
-Build with `flutter build appbundle --release`. For Android App Links, set `VIDLOOMA_ANDROID_APP_SIGNING_SHA256` on the web server to the **Play app signing certificate** SHA-256 fingerprint from Play Console App integrity. Android verifies the association using `/.well-known/assetlinks.json`. Keep the browser fallback available while verifying /s/ and /v/ links from another app on a Play-installed test release.
+Build with `flutter build appbundle --release`. For Android App Links, set `VIDLOOMA_ANDROID_APP_SIGNING_SHA256` on the web server to the **Play app signing certificate** SHA-256 fingerprint from Play Console. If Play lists multiple app signing certificates, use a comma-separated list with colons between bytes. Exclude local debug and upload keys. Deploy the server that supports lists before changing a single value to a list. A malformed value stops startup. An empty setting disables the association.
+
+Check [the published JSON](https://vidlooma.onrender.com/.well-known/assetlinks.json) against the Play Console domain setup. It should return HTTP 200 directly and authorize only `delegate_permission/common.handle_all_urls` for `com.vidlooma.vidlooma`. Retry website verification in Play Console. Keep the browser fallback available while testing /s/ and /v/ links from another app on a Play-installed release.
 
 Android Premium opens the viewer profile. When checkout is enabled, prices come from Google Play and the server verifies purchases. Use a Play license tester for checkout tests. Debug runs can opt into simulated ad placements with `--dart-define=VIDLOOMA_PREVIEW_ADS=true`.
 

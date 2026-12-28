@@ -11,6 +11,7 @@ import { createD1Client, D1QueryError } from './db/d1.mjs';
 import { createPlayBilling } from './db/play-billing.mjs';
 import { createViewerApi } from './db/viewer-api.mjs';
 import { readSponsor } from './db/sponsor.mjs';
+import { androidAppLinks } from './db/android-links.mjs';
 
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
@@ -60,18 +61,7 @@ const publicPolicies = policyPages({
 const playbackSeconds = 3600;
 const directPlayback = Boolean(storage) && process.env.VIDLOOMA_DIRECT_PLAYBACK === '1';
 const androidPlayReady = process.env.VIDLOOMA_ANDROID_PLAY_READY === '1';
-const androidSigningFingerprint = process.env.VIDLOOMA_ANDROID_APP_SIGNING_SHA256?.trim().toUpperCase();
-if (androidSigningFingerprint && !/^(?:[A-F0-9]{2}:){31}[A-F0-9]{2}$/.test(androidSigningFingerprint)) {
-  throw new Error('VIDLOOMA_ANDROID_APP_SIGNING_SHA256 must be a colon-delimited SHA-256 certificate fingerprint.');
-}
-const androidAssetLinks = androidSigningFingerprint ? [{
-  relation: ['delegate_permission/common.handle_all_urls'],
-  target: {
-    namespace: 'android_app',
-    package_name: 'com.vidlooma.vidlooma',
-    sha256_cert_fingerprints: [androidSigningFingerprint],
-  },
-}] : null;
+const androidAssetLinks = androidAppLinks(process.env.VIDLOOMA_ANDROID_APP_SIGNING_SHA256);
 
 function playbackSignature(id, expires) {
   return createHmac('sha256', playbackKey).update(id + ':' + expires).digest('hex');
