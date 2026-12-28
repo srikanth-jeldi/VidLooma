@@ -16,7 +16,7 @@ const packageName = 'com.vidlooma.vidlooma';
 const pushEmail = 'push@vidlooma.iam.gserviceaccount.com';
 const audience = 'https://vidlooma.onrender.com/api/viewer/play/notifications';
 
-async function setup(t, { accountsOnly = false, verificationOnly = false, secure = false, testViewerIds } = {}) {
+async function setup(t, { accountsOnly = false, verificationOnly = false, secure = false, testViewerIds, studioOptions } = {}) {
   const sql = new DatabaseSync(':memory:');
   const dir = new URL('../db/migrations/', import.meta.url);
   for (const migration of readdirSync(dir).filter(file => file.endsWith('.sql')).sort()) {
@@ -66,11 +66,15 @@ async function setup(t, { accountsOnly = false, verificationOnly = false, secure
     } },
   });
   const viewerApi = createViewerApi(db, { secure, billing });
-  const studio = createCreatorSite(db, { secure, viewerApi, sponsor: { name: 'Test campaign' } });
+  const studio = createCreatorSite(db, { secure, viewerApi, sponsor: { name: 'Test campaign' }, ...studioOptions });
+  let isModerator = false;
   const server = createServer(async (req, res) => {
     try {
       if (req.url.startsWith(viewer)) await viewerApi.route(req, res, req.url);
-      else await studio(req, res, req.url, new URLSearchParams());
+      else {
+        const url = new URL(req.url, 'http://127.0.0.1');
+        await studio(req, res, url.pathname, url.searchParams, { isModerator });
+      }
     } catch (error) {
       res.writeHead(500).end('{}');
       t.diagnostic(error.name);
@@ -79,9 +83,9 @@ async function setup(t, { accountsOnly = false, verificationOnly = false, secure
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => { server.close(); sql.close(); });
   const origin = 'http://127.0.0.1:' + server.address().port;
-  async function call(path, { data, token, cookie, web, headers = {}, status = 200 } = {}) {
+  async function call(path, { data, token, cookie, web, headers = {}, status = 200, method } = {}) {
     const response = await fetch(origin + (path.startsWith('/') ? path : viewer + path), {
-      method: data ? 'POST' : 'GET', body: data && JSON.stringify(data),
+      method: method ?? (data ? 'POST' : 'GET'), body: data && JSON.stringify(data),
       headers: { 'Content-Type': 'application/json; charset=utf-8',
         ...(token ? { Authorization: 'Bearer ' + token } : {}),
         ...(web ? { Origin: secure ? 'https://vidlooma.onrender.com' : origin } : {}),
@@ -91,8 +95,69 @@ async function setup(t, { accountsOnly = false, verificationOnly = false, secure
     const setCookie = response.headers.get('set-cookie');
     return { body: status === 204 ? null : await response.json(), cookie: setCookie?.split(';')[0], setCookie };
   }
-  return { db, record, call, billing };
+  return { db, record, call, billing, setModerator: enabled => { isModerator = enabled; } };
 }
+
+test('studio links enforce creator ownership and report, hide, restore and delete a shared video', async t => {
+  const inviteCode = 'test-only';
+  const { call, setModerator } = await setup(t, {
+    accountsOnly: true, secure: true, studioOptions: { inviteCode, moderationEnabled: true, qualityEnabled: true },
+  });
+  const action = name => ({ 'Content-Type': 'application/json', 'X-VidLooma-Action': name });
+  const headers = action('studio');
+  const register = name => call('/api/studio/register', { headers, status: 201, data: {
+    inviteCode, displayName: name, channelName: name, email: name + '@example.org', password: credentials.password,
+  } });
+  const creator = await register('Alpha');
+  const other = await register('Beta');
+  const owner = { cookie: creator.cookie, headers };
+  const videos = '/api/studio/videos';
+  const video = {
+    title: 'Release check', sourceUrl: 'https://media.example.org/film.mp4',
+    qualitySources: { 240: 'https://media.example.org/small.mp4', 720: 'https://media.example.org/hd.mp4' },
+  };
+  await call(videos, { ...owner, data: video, status: 400 });
+  const saved = await call(videos, { ...owner, data: { ...video, playbackPermission: true }, status: 201 });
+  const id = saved.body.id;
+  const file = videos + '/' + id;
+  const folder = await call('/api/studio/folders', { ...owner, status: 201, data: { name: 'Reviews' } });
+  await call(file, { ...owner, method: 'PATCH', data: { folderId: folder.body.id } });
+  assert.equal((await call(videos + '?folder=' + folder.body.id, owner)).body.videos[0].id, id);
+  assert.deepEqual((await call(videos, { cookie: other.cookie })).body.videos, []);
+  await call(file, { cookie: other.cookie, headers, method: 'DELETE', status: 404 });
+
+  const link = '/api/share/' + id;
+  const guest = await call(link);
+  assert.equal(guest.body.channelName, 'Alpha');
+  assert.equal(guest.body.sourceUrl, video.sourceUrl);
+  assert.deepEqual(guest.body.qualitySources.map(q => q.height), [240, 720]);
+  assert.match(guest.setCookie, /HttpOnly.*SameSite=Strict.*Secure/);
+  const report = { headers: action('report-video'), data: { target: 'video', reason: 'spam' } };
+  await call(link + '/report', { ...report, status: 403 });
+  for (let i = 0; i < 2; i++) {
+    await call(link + '/report', { ...report, cookie: guest.cookie, status: 202 });
+  }
+  const queue = '/api/admin/moderation/reports';
+  await call(queue, { cookie: creator.cookie, status: 401 });
+  setModerator(true);
+  const { reports } = (await call(queue)).body;
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].mediaId, id);
+  const moderate = (kind, target, data) => call('/api/admin/moderation/' + kind + '/' + target,
+    { method: 'PATCH', headers: action('moderate-content'), data });
+  for (const [kind, target] of [['videos', id], ['channels', guest.body.channelId]]) {
+    await moderate(kind, target, { hidden: true });
+    await call(link, { status: 404 });
+    await moderate(kind, target, { hidden: false });
+    assert.equal((await call(link)).body.id, id);
+  }
+  await moderate('reports', reports[0].id, { status: 'resolved' });
+  assert.deepEqual((await call(queue)).body.reports, []);
+  assert.equal((await call(queue + '?status=resolved')).body.reports.length, 1);
+  setModerator(false);
+  await call(file, { ...owner, method: 'DELETE' });
+  await call(link, { status: 404 });
+});
 
 const tester = 'b17a9dfa-3d06-4531-8218-d81d6d8413cf';
 
