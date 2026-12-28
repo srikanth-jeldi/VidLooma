@@ -46,6 +46,7 @@ async function start() {
     'studio.css', 'viewer.css', 'premium.css', 'vidlooma-white.png', 'studio-hero.webp',
     'native-player/assets/premium-hero.webp', 'native-player/assets/mobile-home-hero.webp',
     'db/d1.mjs', 'db/creator-auth.mjs', 'db/play-billing.mjs', 'db/viewer-api.mjs', 'db/viewer-auth.mjs', 'db/sponsor.mjs',
+    'db/android-links.mjs',
   ]) {
     await mkdir(dirname(join(dir, file)), { recursive: true });
     await copyFile(join(root, file), join(dir, file));
