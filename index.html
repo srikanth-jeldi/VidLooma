@@ -331,16 +331,39 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
 </aside>
 <div class="viewer-card" id="watch-card">
 <div class="panel" id="playback-video-container" hidden><video id="video" controls controlslist="nodownload" playsinline preload="metadata" aria-label="Shared video"></video></div>
+<aside id="watch-break" hidden aria-label="Advertisement">
+  <video id="break-clip" playsinline muted preload="none" disablepictureinpicture hidden aria-label="Sponsor video"></video>
+  <div class="break-message">
+    <small id="break-brand"></small>
+    <strong id="break-headline"></strong>
+    <span id="break-copy"></span>
+  </div>
+  <div class="break-chrome">
+    <span>Advertisement · <span id="break-remaining"></span></span>
+    <button id="break-skip" type="button">Skip ad →</button>
+  </div>
+  <progress id="break-progress" max="1" value="0" aria-label="Ad progress"></progress>
+</aside>
+<button id="resume-video" type="button" hidden>▶ Play video</button>
 <div class="viewer-cover watch-cover">
   <img data-viewer-watch-src="/viewer-hero.webp" width="1440" height="960" alt="" fetchpriority="high">
+  <video id="watch-poster" aria-hidden="true" muted playsinline preload="metadata" disablepictureinpicture hidden></video>
+  <span id="watch-runtime" hidden></span>
+</div>
+<div class="viewer-controls">
+  <div class="watch-heading">
   <h1 id="watch-title">Shared video</h1>
   <div class="watch-details">
     <p class="watch-meta" id="watch-meta" role="status">Checking link…</p>
     <p class="watch-meta" id="view-count" hidden></p>
   </div>
-</div>
-<div class="viewer-controls">
+  </div>
   <p id="watch-creator" hidden>Shared by <span></span></p>
+  <div id="watch-address" hidden>
+    <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg>
+    <input id="watch-permalink" readonly aria-label="Video link">
+    <button type="button" id="share-video" hidden>Share link</button>
+  </div>
   <form id="unlock-video" hidden>
     <label for="watch-password">Link password</label>
     <input id="watch-password" type="password" required maxlength="64" autocomplete="current-password">
@@ -348,9 +371,8 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
     <p id="unlock-status" role="status"></p>
   </form>
   <div class="watch-actions">
-    <button type="button" id="open-video" disabled><span aria-hidden="true">▶</span><span id="watch-open-label">Play video</span></button>
+    <button type="button" id="open-video" disabled hidden><span aria-hidden="true">▶</span><span id="watch-open-label">Play video</span></button>
     <button type="button" id="watch-retry" aria-describedby="watch-meta" hidden>Try again</button>
-    <button type="button" id="share-video" hidden>Share link</button>
   </div>
   <p id="share-status" class="watch-meta" role="status"></p>
   <p id="watch-countdown-ready" class="watch-meta" role="status" hidden></p>
@@ -373,6 +395,11 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
   <select id="watch-quality"><option value="original">Original</option></select>
   <p id="watch-quality-status" class="watch-meta" role="status"></p>
 </div>
+<a class="viewer-premium" id="watch-premium" href="/premium" hidden referrerpolicy="same-origin">
+  <svg class="premium-crown" aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M2 5.5 7.5 10 12 3l4.5 7L22 5.5 19.8 17H4.2zM4.5 19h15v2h-15z"/></svg>
+  <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
+  <span class="viewer-premium-arrow" aria-hidden="true">→</span>
+</a>
 <details class="watch-safety" id="watch-safety" hidden>
   <summary>Safety options</summary>
   <button type="button" id="watch-block-channel" hidden>Block channel</button>
@@ -393,10 +420,6 @@ header>.creator-entry{margin:0;padding:10px 13px;border:1px solid #455779;border
   </form>
   <p id="watch-report-status" class="watch-meta" role="status"></p>
 </details>
-<a class="viewer-premium" id="watch-premium" href="/premium" hidden referrerpolicy="same-origin">
-  <span><strong>Go Premium</strong><small>Explore ad-free viewing</small></span>
-  <span class="viewer-premium-arrow" aria-hidden="true">→</span>
-</a>
 <aside class="watch-inline-ad" id="watch-ad" hidden aria-label="Advertisement preview">
   <strong>Advertisement · Demo</strong>
   <p>VidLooma local player · Open videos from your device</p>
@@ -463,6 +486,8 @@ let viewerAds = false;
 // Do not send account data, video metadata or a watch URL to the ad SDK.
 let watchDetailsReady = false;
 let confirmedFreeViewer = false;
+let watchAdPolicy = { enabled: false };
+let watchSequence;
 let benefitsVersion = 0;
 function updateWatchBanner() {
   if (onWatch && watchDetailsReady && confirmedFreeViewer && !document.hidden &&
@@ -474,6 +499,7 @@ function updateWatchBanner() {
 }
 function setWatchDetailsReady(ready) {
   watchDetailsReady = ready;
+  if (onWatch) renderSponsor(ready ? watchAdPolicy.sponsor : null);
   updateWatchBanner();
 }
 let viewerBenefits = onHome || onWatch || onCreator ? readViewerBenefits() : Promise.resolve();
@@ -482,6 +508,7 @@ if (onWatch) {
     if (document.hidden) {
       ++benefitsVersion;
       confirmedFreeViewer = false;
+      watchSequence?.suspend();
       updateWatchBanner();
     } else {
       viewerBenefits = readViewerBenefits();
@@ -499,6 +526,7 @@ window.addEventListener('pageshow', event => {
 async function readViewerBenefits() {
   const requestVersion = ++benefitsVersion;
   confirmedFreeViewer = false;
+  watchSequence?.suspend();
   updateWatchBanner();
   let premiumActive, viewerPremium, sponsor;
   try {
@@ -509,46 +537,49 @@ async function readViewerBenefits() {
     // When entitlement status is unavailable, keep playback available without advertising.
   }
   if (requestVersion !== benefitsVersion) return;
-  confirmedFreeViewer = premiumActive === false && !viewerPremium && !sponsor && !adPreview;
+  const free = premiumActive === false && !viewerPremium && !navigator.userAgent.includes('VidLoomaAdsOff/');
+  confirmedFreeViewer = free && !sponsor && !adPreview;
   updateWatchBanner();
-  viewerAds = adPreview && premiumActive === false;
+  viewerAds = adPreview && free;
+  watchAdPolicy = { enabled: free, sponsor: free && !adPreview ? sponsor : null };
+  if (!document.hidden) watchSequence?.updatePolicy(watchAdPolicy);
   if (onHome) find('home-ad').hidden = !viewerAds;
   if (onWatch && !viewerAds) {
     find('watch-ad-top').hidden = true;
     find('watch-ad').hidden = true;
-    document.dispatchEvent(new Event('skip-ad-wait'));
   }
   if (onHome || onWatch) {
-    find('viewer-sponsor')?.remove();
-    if (!adPreview && premiumActive === false && sponsor) {
-      const placement = document.createElement('aside');
-      placement.id = 'viewer-sponsor';
-      placement.setAttribute('aria-label', 'Advertisement');
-      const label = document.createElement('small');
-      label.textContent = 'Sponsored by ' + sponsor.name;
-      const headline = document.createElement('strong');
-      headline.textContent = sponsor.headline;
-      const details = document.createElement('p');
-      details.textContent = sponsor.body;
-      placement.append(label, headline, details);
-      // The Android watch WebView only permits first-party navigation.
-      if (!navigator.userAgent.includes('VidLoomaAndroid/')) {
-        const visit = document.createElement('a');
-        visit.href = sponsor.url;
-        visit.rel = 'noopener noreferrer sponsored';
-        visit.target = '_blank';
-        visit.textContent = 'Visit sponsor ↗';
-        placement.append(visit);
-      }
-      find(onWatch ? 'watch-ad' : 'home-ad').after(placement);
-    }
+    renderSponsor(onHome || watchDetailsReady ? watchAdPolicy.sponsor : null);
     const profile = find(onWatch ? 'watch-premium' : 'home-premium');
     if (premiumActive === true && !viewerPremium) profile.hidden = true;
     if (profile.getAttribute('href') === '/premium') {
-      profile.querySelector('strong').textContent = viewerPremium ? '♛ VidLooma Premium' : 'VidLooma Premium';
-      profile.querySelector('small').textContent = viewerPremium ? 'Ad-free viewing · Manage your plan' : 'Compare plans or sign in';
+      profile.querySelector('strong').textContent = viewerPremium ? '♛ VidLooma Premium' : 'Go Premium';
+      profile.querySelector('small').textContent = viewerPremium ? 'Ad-free viewing · Manage your plan' : 'Skip the wait and all ad breaks';
     } else if (viewerPremium) profile.hidden = true;
   }
+}
+function renderSponsor(sponsor) {
+  find('viewer-sponsor')?.remove();
+  if (!sponsor || document.hidden) return;
+  const placement = document.createElement('aside');
+  placement.id = 'viewer-sponsor';
+  placement.setAttribute('aria-label', 'Advertisement');
+  const label = document.createElement('small');
+  label.textContent = 'Sponsored by ' + sponsor.name;
+  const headline = document.createElement('strong');
+  headline.textContent = sponsor.headline;
+  const details = document.createElement('p');
+  details.textContent = sponsor.body;
+  placement.append(label, headline, details);
+  if (!navigator.userAgent.includes('VidLoomaAndroid/')) {
+    const visit = document.createElement('a');
+    visit.href = sponsor.url;
+    visit.rel = 'noopener noreferrer sponsored';
+    visit.target = '_blank';
+    visit.textContent = 'Visit sponsor ↗';
+    placement.append(visit);
+  }
+  find(onWatch ? 'watch-ad' : 'home-ad').after(placement);
 }
 find('paste-link').addEventListener('submit', event => {
   event.preventDefault();
@@ -810,6 +841,7 @@ function localPlayerAudio(video, get, updateControls) {
 }
 
 if (onWatch) {
+  /* watch-flow */
   find('upload').hidden = true;
   find('player').hidden = false;
   find('local-player').hidden = true;
@@ -823,42 +855,6 @@ if (onWatch) {
   addPlayerTools(video, find('playback-status'));
   const openVideo = find('open-video');
   const shareVideo = find('share-video');
-  const openLabel = find('watch-open-label');
-  const countdownReady = find('watch-countdown-ready');
-  let openingTimer;
-  document.addEventListener('skip-ad-wait', () => {
-    if (!openingTimer) return;
-    clearInterval(openingTimer);
-    openingTimer = undefined;
-    openLabel.textContent = 'Open link';
-    countdownReady.hidden = true;
-    openVideo.disabled = false;
-  });
-
-  function prepareOpenLink() {
-    if (!viewerAds) {
-      openVideo.disabled = false;
-      return;
-    }
-    if (openingTimer || !openVideo.disabled) return;
-    const deadline = Date.now() + 10000;
-    countdownReady.hidden = false;
-    countdownReady.textContent = 'The link will be ready in 10 seconds.';
-    const tick = () => {
-      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-      openLabel.textContent = remaining ? 'Opening in ' + remaining + 's' : 'Open link';
-      if (remaining) return;
-      clearInterval(openingTimer);
-      openingTimer = undefined;
-      countdownReady.textContent = 'Your link is ready.';
-      openVideo.disabled = false;
-    };
-    openingTimer = setInterval(tick, 200);
-    tick();
-  }
-  window.addEventListener('pagehide', event => {
-    if (!event.persisted) clearInterval(openingTimer);
-  });
   const androidCallout = find('watch-android');
   const onAndroid = !navigator.userAgent.includes('VidLoomaAndroid/') &&
     (navigator.userAgentData?.platform === 'Android' || /\bAndroid\b/i.test(navigator.userAgent));
@@ -1044,7 +1040,6 @@ if (onWatch) {
       return;
     }
     unlockForm.hidden = true;
-    openVideo.hidden = false;
     find('watch-title').textContent = details.title;
     if (onExternalWatch) {
       playbackUrl = details.sourceUrl;
@@ -1085,9 +1080,26 @@ if (onWatch) {
     await viewerBenefits;
     setWatchDetailsReady(true);
     shareVideo.hidden = false;
+    find('watch-address').hidden = false;
+    find('watch-permalink').value = location.origin + path;
+    find('watch-permalink').onfocus = event => event.target.select();
     find('watch-ad-top').hidden = !viewerAds;
     find('watch-ad').hidden = !viewerAds;
-    prepareOpenLink();
+    watchSequence = attachWatchFlow({
+      video, playbackUrl, policy: watchAdPolicy,
+      onOpen() {
+        setWatchDetailsReady(false);
+        find('watch-card').dataset.playing = '';
+        find('watch-address').hidden = true;
+        find('share-status').textContent = '';
+        openVideo.parentElement.hidden = true;
+        for (const item of ['watch-ad-top', 'watch-ad', 'watch-android', 'watch-premium', 'watch-countdown-ready']) {
+          find(item).hidden = true;
+        }
+        find('playback-video-container').hidden = false;
+        find('watch-quality-panel').hidden = qualityUrls.size < 2;
+      },
+    });
   }
   retryWatch.addEventListener('click', loadWatch);
   void loadWatch();
@@ -1109,21 +1121,6 @@ if (onWatch) {
     } finally {
       button.disabled = false;
     }
-  });
-  openVideo.addEventListener('click', async () => {
-    setWatchDetailsReady(false);
-    openVideo.disabled = true;
-    await previewAd(10);
-    find('playback-video-container').hidden = false;
-    openVideo.parentElement.hidden = true;
-    find('share-status').textContent = '';
-    find('watch-card').dataset.playing = '';
-    find('watch-ad-top').hidden = true;
-    find('watch-premium').hidden = true;
-    countdownReady.hidden = true;
-    video.src = playbackUrl;
-    find('watch-quality-panel').hidden = qualityUrls.size < 2;
-    video.play().catch(() => { find('playback-status').textContent = 'Tap play to start the video.'; });
   });
 }
 if (!onWatch && !onStudio) {

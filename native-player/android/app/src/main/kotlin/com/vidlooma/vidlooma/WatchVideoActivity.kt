@@ -49,8 +49,13 @@ class WatchVideoActivity : Activity() {
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var backCallback: OnBackInvokedCallback? = null
     private var opening = false
+    // External links never supply account or preview state. The watch page
+    // still verifies its own viewer session before showing any advertising.
+    private val allowAds by lazy {
+        intent.action == Intent.ACTION_VIEW || intent.getBooleanExtra(ALLOW_ADS, false)
+    }
     private val previewAds by lazy {
-        intent.action != Intent.ACTION_VIEW && intent.getBooleanExtra(PREVIEW_ADS, false) &&
+        allowAds && intent.action != Intent.ACTION_VIEW && intent.getBooleanExtra(PREVIEW_ADS, false) &&
             (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     }
 
@@ -91,9 +96,7 @@ class WatchVideoActivity : Activity() {
         }
         frame.addView(loading, centered())
         frame.addView(error, centered())
-        // Deep links do not inherit a caller's assertion about subscription status.
-        // Both entry paths still require a fresh, first-party free-viewer response.
-        if (!previewAds && (intent.action == Intent.ACTION_VIEW || intent.getBooleanExtra(ALLOW_ADS, false))) {
+        if (allowAds && !previewAds) {
             banner = createWatchBanner(this)
         }
         setContentView(banner?.layout(frame) ?: frame)
@@ -168,16 +171,18 @@ class WatchVideoActivity : Activity() {
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            userAgentString += " VidLoomaAndroid/1"
-            if (previewAds) {
-                userAgentString += " VidLoomaAdPreview/1"
-            }
+            userAgentString += watchUserAgentSuffix(allowAds, previewAds)
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(player, false)
         banner?.attach(player, watchUrl)
         player.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                if (webView == view) banner?.resetPage()
+                if (webView !== view) return
+                banner?.resetPage()
+                closeFullscreen()
+                // The initial tap has expired by the end of a sponsor break.
+                // Allow inline media and resume only on validated watch pages.
+                view.settings.mediaPlaybackRequiresUserGesture = !isWatchUrl(url)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -238,7 +243,8 @@ class WatchVideoActivity : Activity() {
         }
         player.webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                if (fullscreen != null) {
+                if (fullscreen != null || webView !== player || isFinishing || isDestroyed ||
+                    error.visibility == View.VISIBLE || !isWatchUrl(player.url.orEmpty())) {
                     callback.onCustomViewHidden()
                     return
                 }
@@ -248,7 +254,9 @@ class WatchVideoActivity : Activity() {
                 setFullscreen(true)
             }
 
-            override fun onHideCustomView() = closeFullscreen()
+            override fun onHideCustomView() {
+                if (webView === player) closeFullscreen()
+            }
         }
         frame.addView(player, 0, matchFrame())
         loadWithViewerSession(player)
@@ -289,6 +297,7 @@ class WatchVideoActivity : Activity() {
 
     private fun showError() {
         banner?.resetPage()
+        closeFullscreen()
         loading.visibility = View.GONE
         webView?.visibility = View.GONE
         error.visibility = View.VISIBLE

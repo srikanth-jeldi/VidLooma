@@ -117,11 +117,16 @@ private class WatchAds(private val host: Activity) : WatchBanner {
         player.evaluateJavascript("""
             (() => {
               const target = document.documentElement;
+              const card = document.getElementById('watch-card');
+              const player = document.getElementById('playback-video-container');
               const send = () => window.VidLoomaWatchAds?.postMessage(
-                target.dataset.vidloomaWatchAds === 'free' ? 'free' : 'off');
+                target.dataset.vidloomaWatchAds === 'free' && card && !card.hasAttribute('data-playing') &&
+                player?.hidden ? 'free' : 'off');
               if (!window.vidloomaAdObserver) {
                 window.vidloomaAdObserver = new MutationObserver(send);
                 window.vidloomaAdObserver.observe(target, {attributes:true,attributeFilter:['data-vidlooma-watch-ads']});
+                if (card) window.vidloomaAdObserver.observe(card, {attributes:true,attributeFilter:['data-playing']});
+                if (player) window.vidloomaAdObserver.observe(player, {attributes:true,attributeFilter:['hidden']});
               }
               send();
             })();

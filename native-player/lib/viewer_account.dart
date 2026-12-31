@@ -159,7 +159,9 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> returnFromPremium() async {
     try {
-      await _play.invokeMethod<void>('returnFromPremium');
+      await _play.invokeMethod<void>('returnFromPremium', {
+        'allowAds': allowAds,
+      });
     } on PlatformException {
       // If the original watch activity cannot reopen, stay on the home page.
     }

@@ -211,7 +211,11 @@ class MobileVideoHome extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 19),
+              if (account != null && onProfile != null) ...[
+                const SizedBox(height: 16),
+                _PremiumEntry(account: account!, onProfile: onProfile!),
+              ],
+              const SizedBox(height: 12),
               Material(
                 color: const Color(0xff121c31),
                 shape: RoundedRectangleBorder(
@@ -261,10 +265,6 @@ class MobileVideoHome extends StatelessWidget {
                   onTap: onOpenFiles,
                 ),
               ),
-              if (account != null && onProfile != null) ...[
-                const SizedBox(height: 11),
-                _PremiumEntry(account: account!, onProfile: onProfile!),
-              ],
               const SizedBox(height: 8),
               TextButtonTheme(
                 data: TextButtonThemeData(
@@ -327,59 +327,85 @@ class _PremiumEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final active = account.premium;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: const BorderSide(color: Color(0xff71536b)),
-    );
+    final checking = account.pending || account.restoreRequired;
     return Material(
-      color: const Color(0xff2e2036),
-      shape: shape,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: Color(0xffb88a55)),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Ink(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [Color(0xff3c2745), Color(0xff291f35)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xff503523), Color(0xff372633), Color(0xff201b34)],
           ),
         ),
-        child: ListTile(
-          shape: shape,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 13),
-          leading: DecoratedBox(
-            decoration: BoxDecoration(
-              color: const Color(0xff54404e),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: active
-                  ? const Center(child: PremiumCrown())
-                  : const Icon(Icons.person_outline, color: Color(0xfff4c599)),
-            ),
-          ),
-          title: Text(
-            account.viewer?.displayName ?? 'My VidLooma',
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: text.titleSmall?.copyWith(
-              color: const Color(0xffffe6d1),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          subtitle: Text(
-            active
-                ? 'Premium · Ad-free'
-                : account.hasSession
-                ? 'Profile and Premium'
-                : 'Viewer sign in and Premium',
-            style: text.bodySmall?.copyWith(color: const Color(0xffe0c9dd)),
-          ),
-          trailing: const Icon(
-            Icons.arrow_forward_rounded,
-            size: 20,
-            color: Color(0xfff4c599),
-          ),
+        child: InkWell(
           onTap: onProfile,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            child: Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xff302032),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: const Color(0xffb88a55)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: active ? const PremiumCrown() : const CrownMark(),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        account.viewer?.displayName ?? 'My VidLooma',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelMedium?.copyWith(
+                          color: const Color(0xffffe3c2),
+                        ),
+                      ),
+                      Text(
+                        active
+                            ? 'Premium active'
+                            : checking
+                            ? 'Check Premium'
+                            : 'Go Premium',
+                        style: text.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xffffd79d),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        active
+                            ? 'Ad-free viewing · Manage subscription'
+                            : checking
+                            ? 'Review your Google Play purchase'
+                            : 'Skip the 10-second wait and watch ad-free.',
+                        style: text.bodySmall?.copyWith(
+                          color: const Color(0xfff1dfe5),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 24,
+                  color: Color(0xffffd79d),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -26,8 +26,17 @@ class PremiumCrown extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: 'Premium member',
     image: true,
-    child: const CustomPaint(size: Size.square(26), painter: _CrownPainter()),
+    child: const CrownMark(),
   );
+}
+
+// Decorative artwork does not imply a verified subscription.
+class CrownMark extends StatelessWidget {
+  const CrownMark({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const CustomPaint(size: Size.square(26), painter: _CrownPainter());
 }
 
 class _CrownPainter extends CustomPainter {
@@ -73,13 +82,28 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
   ViewerAccount get account => widget.account;
   PremiumPlan? selected;
   final _scroll = ScrollController();
+  final _login = GlobalKey();
   bool? _previousPremium;
+  String? _previousViewer;
+
+  void _showLogin() {
+    final login = _login.currentContext;
+    if (login != null) {
+      Scrollable.ensureVisible(
+        login,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+    }
+  }
 
   void _showResult() {
     if (account.busy) return;
     final changed =
+        _previousViewer != account.viewer?.id ||
         _previousPremium != null && _previousPremium != account.premium;
     _previousPremium = account.premium;
+    _previousViewer = account.viewer?.id;
     if (!changed && account.message == null && !account.pending) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
@@ -185,9 +209,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
         if (compareOnly) ...[
           const SizedBox(height: 6),
           const Text(
-            'Watch shared videos ad-free and get a crown on your profile. '
-            'Prices below are estimates for India and the US. '
-            'Google Play shows your local price before you subscribe.',
+            'India and US price estimates. Google Play shows your local price before checkout.',
           ),
         ],
         const SizedBox(height: 12),
@@ -206,7 +228,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
         if (compareOnly)
           Text(
             account.viewer == null
-                ? 'Sign in to check availability. Comparing plans won’t start a subscription.'
+                ? 'Sign in to check availability. Selecting a plan here is free.'
                 : 'For comparison only. Checkout is unavailable.',
             style: Theme.of(context).textTheme.bodyMedium
                 ?.copyWith(color: _gold),
@@ -376,11 +398,29 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    PremiumHero(
-                      profile: viewer == null,
-                      active: account.premium,
-                      freeOnly: freeOnly,
-                    ),
+                    PremiumHero(active: account.premium, freeOnly: freeOnly),
+                    const SizedBox(height: 12),
+                    const PremiumBenefits(),
+                    if (viewer == null && !account.hasSession && account.connected)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _gold,
+                            foregroundColor: const Color(0xff22172d),
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: _showLogin,
+                          child: Text(
+                            account.billingAvailable
+                                ? 'Sign in to subscribe or restore'
+                                : account.verificationAvailable
+                                ? 'Sign in to restore purchases'
+                                : 'Go to viewer sign in',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 16),
                     if (account.busy)
                       const LinearProgressIndicator(
@@ -411,9 +451,9 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
                         child: const Text('Sign out on this device'),
                       )
                     else if (account.connected) ...[
-                      _ViewerLogin(account: account),
-                      const Divider(height: 28),
                       _plans(context, compareOnly: true),
+                      const Divider(height: 28),
+                      _ViewerLogin(key: _login, account: account),
                     ],
                     TextButton(
                       onPressed: _privacy,
@@ -431,7 +471,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
 }
 
 class _ViewerLogin extends StatefulWidget {
-  const _ViewerLogin({required this.account});
+  const _ViewerLogin({super.key, required this.account});
   final ViewerAccount account;
 
   @override

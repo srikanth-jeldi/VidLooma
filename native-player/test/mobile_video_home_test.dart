@@ -149,6 +149,8 @@ void main() {
   testWidgets(
     'Android Premium opens the viewer sign-in flow even with test ads',
     (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 568));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final controller = TextEditingController();
       addTearDown(controller.dispose);
       const channel = MethodChannel('com.vidlooma.vidlooma/premium');
@@ -188,7 +190,10 @@ void main() {
           ),
         ),
       );
-      final profile = find.text('My VidLooma');
+      final profile = find.text('Go Premium');
+      expect(find.text('My VidLooma'), findsOneWidget);
+      expect(find.byType(CrownMark), findsOneWidget);
+      expect(find.byType(PremiumCrown), findsNothing);
       expect(find.text('Premium preview'), findsNothing);
       await tester.ensureVisible(profile);
       await tester.pump();
@@ -196,10 +201,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(requests, ['session']);
       expect(find.byType(ViewerProfileScreen), findsOneWidget);
+      expect(find.text('Premium benefits'), findsOneWidget);
+      expect(find.text('No ads before, during or after videos'), findsOneWidget);
+      expect(find.text('Skip the 10-second countdown'), findsOneWidget);
+      expect(find.text('Gold crown on your profile'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Compare Premium plans')).dy,
+        lessThan(tester.getTopLeft(find.text('Viewer sign in')).dy),
+      );
+      final jump = find.text('Sign in to subscribe or restore');
+      await tester.ensureVisible(jump);
+      await tester.pumpAndSettle();
+      await tester.tap(jump);
+      await tester.pumpAndSettle();
+      expect(find.text('Viewer sign in').hitTestable(), findsOneWidget);
       expect(find.text('Viewer sign in'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.textContaining('Preview price'), findsNothing);
       expect(find.textContaining('Store billing is pending'), findsNothing);
+      expect(tester.takeException(), isNull);
     },
   );
 }

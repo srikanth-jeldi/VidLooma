@@ -239,11 +239,14 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 570));
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final fixture = _Fixture(tester)
         ..stored = null
         ..billing = false
         ..verification = true;
       await fixture.startProfile();
+      expect(find.text('Sign in to restore purchases'), findsOneWidget);
       const plans = {
         'Monthly': r'₹99 / $1',
         '3 months': r'₹249 / $2.50',
@@ -353,11 +356,16 @@ void main() {
       expect(fixture.lastVerification, {'purchaseToken': 'test-order'});
       expect(fixture.account.allowAds, isFalse);
       expect(find.byType(PremiumCrown), findsOneWidget);
+      await fixture.account.returnFromPremium();
+      expect(fixture.calls.last.method, 'returnFromPremium');
+      expect(fixture.calls.last.arguments, {'allowAds': false});
       fixture.paid = false;
       fixture.receipts = [];
       fixture.account.didChangeAppLifecycleState(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
       expect(fixture.account.allowAds, isTrue);
+      await fixture.account.returnFromPremium();
+      expect(fixture.calls.last.arguments, {'allowAds': true});
       expect(find.byType(PremiumCrown), findsNothing);
       expect(find.text('Subscribe with Google Play'), findsOneWidget);
     },
@@ -387,12 +395,15 @@ void main() {
         ),
       );
       expect(find.byType(PremiumCrown), findsOneWidget);
+      expect(find.text('Premium active'), findsOneWidget);
+      expect(find.text('Go Premium'), findsNothing);
       expect(find.text('Test advertisement'), findsNothing);
       fixture.paid = false;
       await tester.pump(const Duration(seconds: 6));
       await tester.pumpAndSettle();
       expect(fixture.account.premium, isFalse);
       expect(find.byType(PremiumCrown), findsNothing);
+      expect(find.text('Go Premium'), findsOneWidget);
       expect(find.text('Test advertisement'), findsNWidgets(2));
     },
   );
