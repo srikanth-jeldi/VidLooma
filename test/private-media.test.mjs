@@ -37,7 +37,7 @@ test('private upload converts and streams only after unlock, then respects expir
   }
   for (const file of [
     'server.mjs', 'policy-pages.mjs', 'index.html', 'premium.html', 'moderation.html',
-    'studio.css', 'viewer.css', 'premium.css', 'vidlooma-white.png', 'studio-hero.webp',
+    'studio.css', 'viewer.css', 'watch-flow.js', 'vidlooma-spot.mp4', 'premium.css', 'vidlooma-white.png', 'studio-hero.webp',
     'native-player/assets/premium-hero.webp', 'native-player/assets/mobile-home-hero.webp',
     'db/d1.mjs', 'db/creator-auth.mjs', 'db/play-billing.mjs', 'db/viewer-api.mjs', 'db/viewer-auth.mjs', 'db/sponsor.mjs',
     'db/android-links.mjs',
@@ -106,6 +106,12 @@ test('private upload converts and streams only after unlock, then respects expir
   const html = await watch.text();
   assert.match(html, /id="watch-password"/);
   assert.match(html, /<video id="video"/);
+  assert.match(html, /function createWatchTimeline/);
+  assert.match(watch.headers.get('content-security-policy'), /frame-src 'none'/);
+  const spot = await http('/vidlooma-spot.mp4', 206, { headers: { Range: 'bytes=0-15' } });
+  assert.equal(spot.headers.get('content-type'), 'video/mp4');
+  assert.match(spot.headers.get('content-range'), /^bytes 0-15\/\d+$/);
+  assert.equal(Buffer.from(await spot.arrayBuffer()).subarray(4, 8).toString(), 'ftyp');
   assert.deepEqual(await (await http(info, 403)).json(), { passwordRequired: true });
   await http(media, 403);
   await post(unlock, 403, { 'X-Video-Password': 'wrong-password' });

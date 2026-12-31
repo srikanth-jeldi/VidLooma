@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 class PremiumHero extends StatelessWidget {
   const PremiumHero({
     super.key,
-    this.profile = false,
     this.active = false,
     this.freeOnly = false,
   });
 
-  final bool profile;
   final bool active;
   final bool freeOnly;
 
@@ -68,30 +66,37 @@ class PremiumHero extends StatelessWidget {
             ),
           ),
           Container(
-            constraints: const BoxConstraints(minHeight: 202),
-            padding: const EdgeInsets.fromLTRB(18, 24, 14, 20),
+            constraints: const BoxConstraints(minHeight: 148),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(25),
               border: Border.all(color: const Color(0xff644d73)),
             ),
             alignment: Alignment.bottomLeft,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 182),
+              constraints: const BoxConstraints(maxWidth: 238),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(
+                    'VIDLOOMA PREMIUM',
+                    style: text.labelSmall?.copyWith(
+                      letterSpacing: 1.4,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xffffcf92),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Semantics(
                     header: true,
                     child: Text(
                       active
-                          ? 'Premium'
-                          : profile
-                          ? 'Your\nprofile'
+                          ? 'Premium active'
                           : freeOnly
                           ? 'Free plan'
                           : 'Watch\nad-free',
-                      style: text.displaySmall?.copyWith(
+                      style: text.headlineLarge?.copyWith(
                         color: const Color(0xfffff4ee),
                         fontWeight: FontWeight.w800,
                         height: 0.98,
@@ -99,25 +104,70 @@ class PremiumHero extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 11),
-                  Text(
-                    active
-                        ? 'Ad-free viewing is active on your account.'
-                        : profile
-                        ? 'Sign in to manage your viewer account.'
-                        : freeOnly
-                        ? 'Play local videos and open shared links.'
-                        : 'Enjoy shared videos without ad breaks.',
-                    style: text.bodyMedium?.copyWith(
-                      color: const Color(0xffe9dcee),
-                      height: 1.35,
-                    ),
-                  ),
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class PremiumBenefits extends StatelessWidget {
+  const PremiumBenefits({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const gold = Color(0xffffcf92);
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xff63483e)),
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          colors: [Color(0xff312330), Color(0xff201c34)],
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(15),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                'Premium benefits',
+                style: text.titleMedium?.copyWith(
+                  color: gold,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            for (final (icon, label) in const [
+              (Icons.block_rounded, 'No ads before, during or after videos'),
+              (Icons.bolt_rounded, 'Skip the 10-second countdown'),
+              (Icons.workspace_premium_outlined, 'Gold crown on your profile'),
+            ])
+              Padding(
+                padding: const EdgeInsets.only(top: 9),
+                child: Row(
+                  children: [
+                    Icon(icon, size: 19, color: gold),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: text.bodyMedium?.copyWith(
+                          color: const Color(0xfffaedf5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -154,30 +204,34 @@ class PlanOption extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onSelected,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    label,
-                    style: text.titleMedium?.copyWith(
-                      color: const Color(0xfff8efff),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    price,
-                    textAlign: TextAlign.end,
-                    style: text.titleMedium?.copyWith(
-                      color: selected
-                          ? const Color(0xfff1c694)
-                          : const Color(0xfff6ecff),
-                      fontWeight: FontWeight.w800,
-                    ),
+                  child: OverflowBar(
+                    alignment: MainAxisAlignment.spaceBetween,
+                    spacing: 8,
+                    overflowSpacing: 3,
+                    children: [
+                      Text(
+                        label,
+                        style: text.titleMedium?.copyWith(
+                          color: const Color(0xfff8efff),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        price,
+                        style: text.titleMedium?.copyWith(
+                          color: selected
+                              ? const Color(0xfff1c694)
+                              : const Color(0xfff6ecff),
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 12),

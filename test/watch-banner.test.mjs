@@ -9,7 +9,7 @@ const source = html.split('<script>')[1].split('</script>')[0];
 new Script(source);
 const gate = source.slice(0, source.indexOf("find('paste-link').addEventListener"));
 
-function page({ path = '/s/test', preview = false, android = true } = {}) {
+function page({ path = '/s/test', preview = false, android = true, adsOff = false } = {}) {
   const dataset = {};
   const listeners = {};
   const elements = new Map();
@@ -26,9 +26,9 @@ function page({ path = '/s/test', preview = false, android = true } = {}) {
     },
   };
   const pending = [];
-  const api = runInNewContext(gate + '\n({ setWatchDetailsReady, readViewerBenefits, get ready() { return viewerBenefits; } })', {
+  const api = runInNewContext(gate + '\n({ setWatchDetailsReady, readViewerBenefits, breaks: () => watchAdPolicy.enabled, get ready() { return viewerBenefits; } })', {
     document, AbortSignal, Event, location: { pathname: path },
-    navigator: { userAgent: android ? 'VidLoomaAndroid/1' : 'Browser' },
+    navigator: { userAgent: android ? 'VidLoomaAndroid/1' + (adsOff ? ' VidLoomaAdsOff/1' : '') : 'Browser' },
     window: { addEventListener(name, fn) { listeners[name] = fn; } },
     fetch: () => new Promise(resolve => pending.push(resolve)),
   });
@@ -50,12 +50,23 @@ test('watch banner requires both unlocked metadata and a current free response',
   assert.equal(p.dataset.vidloomaWatchAds, undefined);
   p.setWatchDetailsReady(true);
   assert.equal(p.dataset.vidloomaWatchAds, 'free');
+  assert.equal(p.breaks(), true);
   p.visible(false);
   assert.equal(p.dataset.vidloomaWatchAds, undefined);
   const next = p.visible(true);
   p.respond({ premiumActive: true, viewerPremium: true });
   await next;
   assert.equal(p.dataset.vidloomaWatchAds, undefined);
+  assert.equal(p.breaks(), false);
+});
+
+test('pending purchase on Android suppresses all ads even when the website responds free', async () => {
+  const p = page({ adsOff: true });
+  p.setWatchDetailsReady(true);
+  p.respond({ premiumActive: false });
+  await p.ready;
+  assert.equal(p.dataset.vidloomaWatchAds, undefined);
+  assert.equal(p.breaks(), false);
 });
 
 test('a stale free response cannot supersede Premium or reopen a playing video', async () => {

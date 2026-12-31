@@ -16,6 +16,7 @@ import { androidAppLinks } from './db/android-links.mjs';
 const folder = new URL('./.videos/', import.meta.url);
 await mkdir(folder, { recursive: true });
 const page = await readFile(new URL('./index.html', import.meta.url));
+const watchFlow = await readFile(new URL('./watch-flow.js', import.meta.url), 'utf8');
 const premiumPage = await readFile(new URL('./premium.html', import.meta.url));
 const moderationPage = await readFile(new URL('./moderation.html', import.meta.url));
 const logo = await readFile(new URL('./vidlooma-white.png', import.meta.url));
@@ -23,6 +24,7 @@ const visualAssets = new Map(await Promise.all([
   ['/studio.css', './studio.css', 'text/css; charset=utf-8'],
   ['/studio-hero.webp', './studio-hero.webp', 'image/webp'],
   ['/viewer.css', './viewer.css', 'text/css; charset=utf-8'],
+  ['/vidlooma-spot.mp4', './vidlooma-spot.mp4', 'video/mp4'],
   ['/premium.css', './premium.css', 'text/css; charset=utf-8'],
   ['/premium-hero.webp', './native-player/assets/premium-hero.webp', 'image/webp'],
   ['/viewer-hero.webp', './native-player/assets/mobile-home-hero.webp', 'image/webp'],
@@ -595,6 +597,18 @@ const server = createServer(async (req, res) => {
       return res.end(JSON.stringify(androidAssetLinks));
     }
     const visual = visualAssets.get(path);
+    if (visual?.type === 'video/mp4' && ['GET', 'HEAD'].includes(req.method)) {
+      const data = visual.data;
+      const range = req.headers.range?.match(/^bytes=(\d+)-(\d*)$/);
+      const start = range ? Number(range[1]) : 0;
+      const end = range?.[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1;
+      if (start > end) return res.writeHead(416, { 'Content-Range': 'bytes */' + data.length }).end();
+      return res.writeHead(range ? 206 : 200, {
+        'Content-Type': visual.type, 'Cache-Control': 'public, max-age=86400',
+        'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes',
+        ...(range && { 'Content-Range': 'bytes ' + start + '-' + end + '/' + data.length }),
+      }).end(req.method === 'HEAD' ? undefined : data.subarray(start, end + 1));
+    }
     if (req.method === 'GET' && visual) {
       return res.writeHead(200, { 'Content-Type': visual.type, 'Cache-Control': 'public, max-age=3600' }).end(visual.data);
     }
@@ -726,8 +740,12 @@ const server = createServer(async (req, res) => {
       }
       if (path === '/' || watch || sharedWatch) {
         const art = path === '/' ? 'data-viewer-home-src=' : 'data-viewer-watch-src=';
-        html = html.replace('<!-- viewer-style -->', '<link rel="stylesheet" href="/viewer.css">')
+        html = html.replace('<!-- viewer-style -->', '<link rel="stylesheet" href="/viewer.css?v=9">')
           .replace(art, 'src=');
+        if (watch || sharedWatch) {
+          res.setHeader('Content-Security-Policy', "frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+          html = html.replace('/* watch-flow */', () => watchFlow);
+        }
       }
       // Preview surfaces are opt-in so users never mistake a demo plan or timer for a live offer.
       const userAgent = req.headers['user-agent'] || '';

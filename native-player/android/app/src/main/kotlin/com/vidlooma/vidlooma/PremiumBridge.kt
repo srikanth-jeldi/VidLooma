@@ -68,7 +68,8 @@ internal class PremiumBridge(
                 returnWatch = null
                 if (url != null && !host.isFinishing && !host.isDestroyed) {
                     host.startActivity(Intent(host, WatchVideoActivity::class.java)
-                        .putExtra(WatchVideoActivity.WATCH_URL, url))
+                        .putExtra(WatchVideoActivity.WATCH_URL, url)
+                        .putExtra(WatchVideoActivity.ALLOW_ADS, call.argument<Boolean>("allowAds") == true))
                 }
                 result.success(null)
             }

@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Premium · VidLooma</title>
-  <meta name="description" content="Compare VidLooma Premium plans, sign in to your viewer profile and check your ad-free access.">
-  <link rel="stylesheet" href="/premium.css">
+  <meta name="description" content="Compare VidLooma Premium plans for ad-free shared videos, skip the countdown and check your viewer profile.">
+  <meta name="theme-color" content="#0b0c17">
+  <link rel="stylesheet" href="/premium.css?v=9">
   <link rel="preload" as="image" href="/premium-hero.webp">
 </head>
 <body>
@@ -14,17 +15,39 @@
       <img src="/vidlooma-white.png" alt="VidLooma" width="172" height="58">
     </a>
     <nav class="premium-navigation" aria-label="Return navigation">
-      <a href="/" id="premium-back" hidden>Back to video</a>
+      <a href="/" id="premium-back" hidden>← Back to video</a>
       <a href="#viewer-account" id="profile-link" hidden>Viewer profile</a>
-      <a href="/">Return to VidLooma</a>
+      <a href="/" id="premium-home">Viewer home</a>
     </nav>
   </header>
   <main class="premium-layout">
     <section class="premium-hero" aria-labelledby="premium-title">
       <div class="premium-hero-copy">
-        <p class="premium-kicker">VidLooma Premium</p>
-        <h1 id="premium-title">Ad-free<br>playback</h1>
+        <p class="premium-kicker">
+          <svg viewBox="0 0 26 26" width="23" height="23" fill="currentColor" aria-hidden="true"><path d="M4 19 1 6l7 5 5-9 5 9 7-5-3 13z"/><rect x="4" y="21" width="18" height="3" rx="1.5"/></svg>
+          VidLooma Premium
+        </p>
+        <h1 id="premium-title">Watch <span>ad-free.</span></h1>
+        <p class="premium-intro">Open a shared video and go straight to play.</p>
       </div>
+      <ul class="premium-benefits" aria-label="Included in every Premium plan">
+        <li>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 4 12 8L5 20zM20 5v14"/></svg>
+          <div><strong>Instant access</strong>Skip the 10-second countdown.</div>
+        </li>
+        <li>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/></svg>
+          <div><strong>No ad breaks</strong>No ads before, during or after shared videos.</div>
+        </li>
+        <li>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 6 5.5 4L12 3l4.5 7L22 6l-2.5 11h-15zM5 21h14"/></svg>
+          <div><strong>Profile crown</strong>See your Premium status at a glance.</div>
+        </li>
+        <li>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m-.5 1.5 2.5 2.5 5-6"/></svg>
+          <div><strong>Restore on Android</strong>Use your original Google Play account.</div>
+        </li>
+      </ul>
     </section>
     <section class="premium-plans" id="premium-status" aria-labelledby="premium-availability-title">
       <h2 id="premium-availability-title">Premium is currently unavailable</h2>
@@ -32,7 +55,7 @@
     </section>
     <section class="premium-plans" id="premium-preview" hidden aria-labelledby="premium-terms">
       <h2 id="premium-terms">Compare plans</h2>
-      <p id="plan-note">Full price per plan in INR and USD</p>
+      <p id="plan-note">Estimated totals in India and the US. Google Play confirms your local price.</p>
       <fieldset class="premium-options" aria-describedby="plan-note">
         <legend class="visually-hidden">Premium subscription term</legend>
         <label class="premium-option">
@@ -56,8 +79,12 @@
           <span class="premium-price"><span class="premium-inr">₹999</span> <span class="premium-usd">/ $10</span></span>
         </label>
       </fieldset>
-      <output id="monthly-rate" aria-live="polite"></output>
+      <div class="plan-comparison" aria-live="polite" aria-atomic="true">
+        <span id="monthly-rate"></span>
+        <span id="plan-savings"></span>
+      </div>
       <p class="checkout-note" id="checkout-state">New subscriptions are currently unavailable. You can keep watching for free.</p>
+      <a href="#viewer-account" class="account-jump" id="account-jump" hidden>Sign in to check Premium</a>
     </section>
     <section class="premium-plans" id="viewer-account" hidden aria-labelledby="viewer-title" tabindex="-1">
       <p class="profile-kicker">Viewer account</p>
@@ -103,9 +130,14 @@
       <p role="status" id="viewer-message">Checking your account…</p>
       <button id="viewer-retry" hidden>Try again</button>
       <details id="restore-guide" hidden>
-        <summary>How to restore purchases</summary>
-        <p>On Android, use the Google Play account you purchased with. Sign in to the same VidLooma viewer profile, open your profile and tap <strong>Restore purchases</strong>.</p>
-        <p>Once Google Play confirms your subscription, refresh this page to check your crown and ad-free access.</p>
+        <summary>Restore purchases on Android</summary>
+        <ol>
+          <li>Switch to the Google Play account you used to subscribe.</li>
+          <li>Open VidLooma on Android and sign in to the same viewer profile.</li>
+          <li>Open your profile and tap <strong>Restore purchases</strong>.</li>
+        </ol>
+        <p>Once Google Play confirms your subscription, check your access here.</p>
+        <button type="button" class="secondary" id="refresh-access" hidden>Refresh Premium status</button>
       </details>
       <div class="premium-availability"><a href="/privacy">Privacy</a> · <a href="/support">Help &amp; refunds</a> · <a href="/studio">Creator Studio</a></div>
     </section>
@@ -113,18 +145,25 @@
   <script>
     const el = id => document.getElementById(id);
     const terms = [...document.querySelectorAll('input[name="premium-term"]')];
+    const month = terms.find(item => item.value === 'monthly');
+    function amount(term, selector) {
+      return Number(term.closest('label').querySelector(selector).textContent.replace(/[^0-9.]/g, ''));
+    }
+    function compare(rate) {
+      const format = n => n.toFixed(2).replace(/\.00$/, '');
+      return '₹' + format(rate('.premium-inr')) + ' / $' + format(rate('.premium-usd'));
+    }
     function showRate() {
       const term = terms.find(item => item.checked);
-      const price = term.closest('label');
       const months = Number(term.dataset.months);
-      const perMonth = selector => {
-        const total = Number(price.querySelector(selector).textContent.replace(/[^0-9.]/g, ''));
-        return (total / months).toFixed(2).replace(/\.00$/, '');
-      };
       el('monthly-rate').textContent = (months === 1 ? 'Monthly rate' : 'Monthly equivalent')
-        + ' · ₹' + perMonth('.premium-inr') + ' / $' + perMonth('.premium-usd');
+        + ' · ' + compare(selector => amount(term, selector) / months);
+      el('plan-savings').textContent = months === 1 ? 'Select a longer plan to compare savings.'
+        : 'Save ' + compare(selector => amount(month, selector) * months - amount(term, selector))
+          + ' over ' + months + ' monthly payments.';
     }
-    for (const term of terms) term.onchange = showRate;
+    let compared = false;
+    for (const term of terms) term.onchange = () => { compared = true; showRate(); };
     showRate();
     if (!el('viewer-account').hidden) {
       el('profile-link').hidden = false;
@@ -141,6 +180,7 @@
         (signup ? login : register).reset();
       }
       function display(data) {
+        const active = Boolean(data.viewer && data.premiumActive === true);
         el('viewer-retry').hidden = true;
         el('viewer-details').hidden = !data.viewer;
         el('viewer-auth').hidden = Boolean(data.viewer);
@@ -149,12 +189,16 @@
         for (const form of document.forms) form.reset();
         formMode(false);
         el('viewer-email').textContent = data.viewer?.email || '';
-        el('viewer-crown').hidden = !(data.viewer && data.premiumActive === true);
+        el('viewer-crown').hidden = !active;
+        el('profile-link').textContent = data.viewer ? 'My profile' : 'Sign in';
+        el('account-jump').hidden = false;
+        el('account-jump').textContent = active ? 'View membership' : data.viewer ? 'View your profile' : 'Sign in to check Premium';
         el('viewer-badge').textContent = '';
         el('viewer-info').textContent = '';
         el('restore-guide').hidden = !data.verificationAvailable;
-        el('checkout-state').textContent = data.viewer && data.premiumActive
-          ? 'Comparing plans here does not change your subscription. Manage it in Google Play.'
+        el('refresh-access').hidden = !(data.viewer && data.verificationAvailable);
+        el('checkout-state').textContent = active
+          ? 'Premium is active. Manage your subscription in Google Play.'
           : data.billingAvailable
           ? 'Open your VidLooma profile on Android to subscribe. Google Play shows the final price in your region.'
           : 'New subscriptions are currently unavailable. You can keep watching for free.';
@@ -162,13 +206,17 @@
         if (!data.viewer) return;
         title.textContent = data.viewer.displayName;
         const current = terms.find(term => term.value === data.basePlanId);
-        const planName = data.premiumActive && current ? ' · ' + current.nextElementSibling.textContent : '';
-        el('viewer-badge').textContent = data.premiumActive ? 'VidLooma Premium' + planName : 'Free viewer';
-        el('viewer-info').textContent = data.premiumActive
+        if (active && current && !compared) {
+          for (const term of terms) term.checked = term === current;
+          showRate();
+        }
+        const planName = active && current ? ' · ' + current.nextElementSibling.textContent : '';
+        el('viewer-badge').textContent = active ? 'VidLooma Premium' + planName : 'Free viewer';
+        el('viewer-info').textContent = active
           ? 'Ad-free access through ' + new Date(data.expiresAtMs).toLocaleString() + '.'
           : data.verificationAvailable ? 'Already subscribed? Restore purchases in your Android profile.'
           : 'Subscription verification is currently unavailable. Please check again later.';
-        el('viewer-manage').hidden = !(data.verificationAvailable || data.billingAvailable || data.premiumActive);
+        el('viewer-manage').hidden = !(data.verificationAvailable || data.billingAvailable || active);
         if (location.hash === '#delete') el('viewer-delete').open = true;
       }
       async function request(action, form) {
@@ -208,6 +256,7 @@
       el('to-register').onclick = () => formMode(true);
       el('to-login').onclick = () => formMode(false);
       el('viewer-retry').onclick = () => request('session');
+      el('refresh-access').onclick = () => request('session');
       el('viewer-logout').onclick = () => request('logout');
       for (const [form, action] of [[login, 'login'], [register, 'register'], [el('viewer-remove'), 'delete']]) {
         form.onsubmit = event => { event.preventDefault(); request(action, form); };
