@@ -1,10 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import 'connection_help.dart';
 import 'premium_screen.dart';
 import 'viewer_account.dart';
+import 'viewer_terms.dart';
 import 'watch_link.dart';
 
 const _gold = Color(0xffffcf92);
@@ -13,21 +14,43 @@ const _passwordHint = 'Use at least $_minimumPasswordLength characters.';
 
 // Display only. Never populate ViewerAccount.prices with these amounts.
 const _referencePrices = {
-  PremiumPlan.monthly: r'₹99 / $1',
-  PremiumPlan.quarterly: r'₹249 / $2.50',
-  PremiumPlan.halfYearly: r'₹499 / $5',
-  PremiumPlan.yearly: r'₹999 / $10',
+  PremiumPlan.monthly: _PriceEstimate(1, 99, 100),
+  PremiumPlan.quarterly: _PriceEstimate(3, 249, 250),
+  PremiumPlan.halfYearly: _PriceEstimate(6, 499, 500),
+  PremiumPlan.yearly: _PriceEstimate(12, 999, 1000),
 };
+
+class _PriceEstimate {
+  const _PriceEstimate(this.months, this.rupees, this.usCents);
+
+  final int months;
+  final int rupees;
+  final int usCents;
+
+  String _format(int inr, int cents) {
+    final dollars = (cents / 100).toStringAsFixed(cents % 100 == 0 ? 0 : 2);
+    return '₹$inr / \$$dollars';
+  }
+
+  String get total => _format(rupees, usCents);
+
+  String? get savings {
+    if (months == 1) return null;
+    final monthly = _referencePrices[PremiumPlan.monthly]!;
+    return 'Save ${_format(monthly.rupees * months - rupees, monthly.usCents * months - usCents)}';
+  }
+
+  String? get monthlyRate => months == 1
+      ? null
+      : '₹${(rupees / months).toStringAsFixed(2)} / \$${(usCents / 100 / months).toStringAsFixed(2)} per month';
+}
 
 class PremiumCrown extends StatelessWidget {
   const PremiumCrown({super.key});
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Premium member',
-    image: true,
-    child: const CrownMark(),
-  );
+  Widget build(BuildContext context) =>
+      Semantics(label: 'Premium member', image: true, child: const CrownMark());
 }
 
 // Decorative artwork does not imply a verified subscription.
@@ -184,32 +207,35 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
     }
   }
 
-  Future<void> _privacy() async {
-    try {
-      await openPrivacyPolicy();
-    } on PlatformException {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open the privacy policy.')),
-        );
-      }
-    }
-  }
-
   Widget _plans(BuildContext context, {required bool compareOnly}) {
-    final prices = compareOnly ? _referencePrices : account.prices;
-    final plan = prices.containsKey(selected) ? selected! : prices.keys.first;
+    // Google Play returns localized display strings. Never parse them to
+    // calculate a discount or mix in estimates while checkout is available.
+    final prices = account.prices;
+    final plan = compareOnly
+        ? selected ?? PremiumPlan.monthly
+        : prices.containsKey(selected)
+        ? selected!
+        : prices.keys.first;
+    final text = Theme.of(context).textTheme;
+    final guest = account.viewer == null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          compareOnly ? 'Compare Premium plans' : 'Choose a plan',
-          style: Theme.of(context).textTheme.titleLarge,
+        Semantics(
+          header: true,
+          child: Text(
+            compareOnly ? 'Compare Premium plans' : 'Choose a plan',
+            style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+          ),
         ),
         if (compareOnly) ...[
           const SizedBox(height: 6),
-          const Text(
-            'India and US price estimates. Google Play shows your local price before checkout.',
+          Text(
+            'India and US price estimates. Savings are compared with paying monthly. Google Play confirms your local price.',
+            style: text.bodySmall?.copyWith(
+              color: const Color(0xffc7bfd9),
+              height: 1.45,
+            ),
           ),
         ],
         const SizedBox(height: 12),
@@ -218,40 +244,125 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
             padding: const EdgeInsets.only(bottom: 10),
             child: PlanOption(
               label: option.label,
-              price: prices[option] ?? 'Unavailable',
+              price: compareOnly
+                  ? _referencePrices[option]!.total
+                  : prices[option] ?? 'Unavailable',
+              savings: compareOnly ? _referencePrices[option]!.savings : null,
+              monthlyRate: compareOnly
+                  ? _referencePrices[option]!.monthlyRate
+                  : null,
               selected: plan == option,
-              onSelected: account.busy || !prices.containsKey(option)
+              onSelected:
+                  account.busy || (!compareOnly && !prices.containsKey(option))
                   ? null
                   : () => setState(() => selected = option),
             ),
           ),
-        if (compareOnly)
+        if (compareOnly) ...[
           Text(
-            account.viewer == null
+            guest && account.billingAvailable
                 ? 'Sign in to check availability. Selecting a plan here is free.'
                 : 'For comparison only. Checkout is unavailable.',
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: _gold),
-          )
-        else ...[
+            style: text.bodyMedium?.copyWith(color: _gold),
+          ),
+          if (guest) ...[
+            const SizedBox(height: 14),
+            PremiumAction(
+              label: account.billingAvailable
+                  ? 'Sign in to subscribe or restore'
+                  : account.verificationAvailable
+                  ? 'Sign in to restore purchases'
+                  : 'Go to viewer sign in',
+              onPressed: account.busy ? null : _showLogin,
+            ),
+          ],
+        ] else ...[
           Text(
             'Google Play charges ${prices[plan]} every ${plan.period}. '
             'Renews automatically until you cancel in Google Play. '
             'Premium is optional. You can keep watching for free.',
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(height: 1.45),
+            style: text.bodyMedium?.copyWith(height: 1.45),
           ),
           const SizedBox(height: 14),
-          FilledButton(
+          PremiumAction(
+            label: 'Subscribe with Google Play',
             onPressed: account.busy ? null : () => account.purchase(plan),
-            style: FilledButton.styleFrom(
-              backgroundColor: _gold,
-              foregroundColor: const Color(0xff22172d),
-              minimumSize: const Size.fromHeight(52),
-            ),
-            child: const Text('Subscribe with Google Play'),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _membershipHelp(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      children: [
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.support_agent_rounded, size: 20),
+          label: const Text('Facing issues?'),
+          onPressed: () => openHubAction(
+            context,
+            openSupport,
+            'Could not open VidLooma support.',
+          ),
+        ),
+        if (account.connected && account.verificationAvailable)
+          Container(
+            margin: const EdgeInsets.only(top: 16),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: const Color(0xff251f2d),
+              border: Border.all(color: const Color(0xff473441)),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.restore_rounded, color: _gold),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'New phone? Use the same Google Play and VidLooma viewer accounts, then tap Restore.',
+                    style: text.bodySmall?.copyWith(
+                      color: const Color(0xffebdcde),
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (account.prices.isEmpty ||
+            account.pending ||
+            account.restoreRequired) ...[
+          const SizedBox(height: 14),
+          Text(
+            'Subscriptions renew automatically until cancelled. Manage or cancel in Google Play.',
+            textAlign: TextAlign.center,
+            style: text.bodySmall?.copyWith(
+              color: const Color(0xffc7bfd9),
+              height: 1.45,
+            ),
+          ),
+        ],
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 12,
+          children: [
+            TextButton(
+              onPressed: () => showViewerTerms(context),
+              child: const Text('Terms'),
+            ),
+            TextButton(
+              onPressed: () => openHubAction(
+                context,
+                openPrivacyPolicy,
+                'Could not open the privacy policy.',
+              ),
+              child: const Text('Privacy Policy'),
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -344,6 +455,7 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
             onPressed: account.busy ? null : account.refundHelp,
             child: const Text('Request a refund'),
           ),
+        _membershipHelp(context),
         const Divider(height: 28),
         OutlinedButton(
           onPressed: account.busy ? null : account.signOut,
@@ -363,6 +475,10 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
     listenable: account,
     builder: (context, _) {
       final viewer = account.viewer;
+      final canRestore =
+          account.connected &&
+          account.verificationAvailable &&
+          (viewer != null || !account.hasSession);
       final freeOnly =
           viewer != null &&
           !account.premium &&
@@ -371,13 +487,27 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
       return Scaffold(
         backgroundColor: const Color(0xff0e0e20),
         appBar: AppBar(
+          leading: Navigator.canPop(context) ? const CloseButton() : null,
+          titleSpacing: 8,
           title: Text(
             viewer == null || freeOnly ? 'My VidLooma' : 'VidLooma Premium',
-            maxLines: 1,
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w800),
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           backgroundColor: const Color(0xff0e0e20),
           actions: [
+            if (canRestore)
+              TextButton(
+                onPressed: account.busy
+                    ? null
+                    : viewer == null
+                    ? _showLogin
+                    : account.restore,
+                style: TextButton.styleFrom(foregroundColor: _gold),
+                child: const Text('Restore'),
+              ),
             IconButton(
               tooltip: 'Refresh account',
               onPressed: account.busy
@@ -401,26 +531,6 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
                     PremiumHero(active: account.premium, freeOnly: freeOnly),
                     const SizedBox(height: 12),
                     const PremiumBenefits(),
-                    if (viewer == null && !account.hasSession && account.connected)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: _gold,
-                            foregroundColor: const Color(0xff22172d),
-                            minimumSize: const Size.fromHeight(48),
-                          ),
-                          onPressed: _showLogin,
-                          child: Text(
-                            account.billingAvailable
-                                ? 'Sign in to subscribe or restore'
-                                : account.verificationAvailable
-                                ? 'Sign in to restore purchases'
-                                : 'Go to viewer sign in',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
                     const SizedBox(height: 16),
                     if (account.busy)
                       const LinearProgressIndicator(
@@ -445,20 +555,20 @@ class _ViewerProfileScreenState extends State<ViewerProfileScreen> {
                     const SizedBox(height: 8),
                     if (viewer != null)
                       _profile(context, viewer)
-                    else if (account.hasSession)
-                      OutlinedButton(
-                        onPressed: account.busy ? null : account.signOut,
-                        child: const Text('Sign out on this device'),
-                      )
-                    else if (account.connected) ...[
-                      _plans(context, compareOnly: true),
-                      const Divider(height: 28),
-                      _ViewerLogin(key: _login, account: account),
+                    else ...[
+                      if (account.hasSession)
+                        OutlinedButton(
+                          onPressed: account.busy ? null : account.signOut,
+                          child: const Text('Sign out on this device'),
+                        )
+                      else if (account.connected)
+                        _plans(context, compareOnly: true),
+                      _membershipHelp(context),
+                      if (!account.hasSession && account.connected) ...[
+                        const Divider(height: 28),
+                        _ViewerLogin(key: _login, account: account),
+                      ],
                     ],
-                    TextButton(
-                      onPressed: _privacy,
-                      child: const Text('Privacy Policy'),
-                    ),
                   ],
                 ),
               ),

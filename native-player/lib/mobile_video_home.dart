@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'viewer_account.dart';
-import 'viewer_profile.dart';
+import 'premium_entry.dart';
 import 'watch_link.dart';
 
 class MobileVideoHome extends StatelessWidget {
@@ -12,6 +12,8 @@ class MobileVideoHome extends StatelessWidget {
     required this.onOpenFiles,
     required this.showAdPreviews,
     this.account,
+    this.onDownloads,
+    this.onJoin,
     this.onProfile,
     super.key,
   });
@@ -21,6 +23,8 @@ class MobileVideoHome extends StatelessWidget {
   final VoidCallback? onOpenFiles;
   final bool showAdPreviews;
   final ViewerAccount? account;
+  final VoidCallback? onDownloads;
+  final VoidCallback? onJoin;
   final VoidCallback? onProfile;
 
   Future<void> _openPage(
@@ -63,147 +67,161 @@ class MobileVideoHome extends StatelessWidget {
   }
 
   Widget _content(BuildContext context) {
-    final text = Theme.of(context).textTheme;
+    final hasAds = account?.allowAds ?? showAdPreviews;
+    final narrow = MediaQuery.sizeOf(context).width < 360;
     return SingleChildScrollView(
+      key: const PageStorageKey('home'),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (onDownloads != null) ...[
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset(
+                        'assets/logo.png',
+                        width: 38,
+                        height: 38,
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    const Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'VidLooma',
+                          style: TextStyle(
+                            fontSize: 24,
+                            height: 1.2,
+                            color: Colors.white,
+                            letterSpacing: -1,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Flexible(
+                      child: TextButton.icon(
+                        onPressed: onJoin,
+                        icon: const Icon(Icons.movie_edit, size: 18),
+                        label: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('Join clips'),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: const Color(0xffc5ccff),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               Stack(
                 children: [
-                  const Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    height: 238,
-                    child: _CinematicBackdrop(),
-                  ),
+                  const Positioned.fill(child: _CinematicBackdrop()),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    padding: EdgeInsets.fromLTRB(14, narrow ? 56 : 75, 14, 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 213),
-                          child: Align(
-                            alignment: Alignment.bottomLeft,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(8, 98, 8, 15),
-                              child: Semantics(
-                                header: true,
-                                child: Text(
-                                  'Open a\nshared video',
-                                  style: text.displaySmall?.copyWith(
-                                    color: const Color(0xfffcf7ff),
-                                    fontWeight: FontWeight.w800,
-                                    height: 1.02,
-                                    letterSpacing: -1.25,
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 0, 4, 18),
+                          child: Semantics(
+                            header: true,
+                            child: Text.rich(
+                              TextSpan(
+                                children: const [
+                                  TextSpan(text: 'Paste a link.\n'),
+                                  TextSpan(
+                                    text: 'Press play.',
+                                    style: TextStyle(color: Color(0xff94f8fa)),
                                   ),
-                                ),
+                                ],
+                              ),
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: narrow ? 30 : 36,
+                                letterSpacing: -1.2,
+                                height: 1.03,
+                                fontWeight: FontWeight.w800,
+                                shadows: const [
+                                  Shadow(
+                                    blurRadius: 16,
+                                    color: Color(0xff060a1a),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
                         ),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [Color(0xff1d2140), Color(0xff13182a)],
+                        TextField(
+                          controller: linkController,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.go,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          onSubmitted: (_) => onOpenLink?.call(),
+                          style: const TextStyle(color: Colors.white),
+                          decoration: InputDecoration(
+                            hintText: 'VidLooma link',
+                            hintStyle: const TextStyle(
+                              fontSize: 14,
+                              color: Color(0xffb5bad7),
                             ),
-                            borderRadius: BorderRadius.circular(21),
-                            border: Border.all(color: const Color(0xff505073)),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x71020614),
-                                blurRadius: 26,
-                                offset: Offset(0, 10),
+                            filled: true,
+                            fillColor: const Color(0xf5090e20),
+                            prefixIcon: const Icon(
+                              Icons.link_rounded,
+                              color: Color(0xffa0aada),
+                            ),
+                            suffixIcon: IconButton(
+                              tooltip: 'Paste from clipboard',
+                              icon: const Icon(
+                                Icons.content_paste_rounded,
+                                color: Color(0xff99efff),
+                                size: 20,
                               ),
-                            ],
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                TextField(
-                                  controller: linkController,
-                                  keyboardType: TextInputType.url,
-                                  textInputAction: TextInputAction.go,
-                                  autocorrect: false,
-                                  enableSuggestions: false,
-                                  onSubmitted: (_) => onOpenLink?.call(),
-                                  style: text.bodyLarge?.copyWith(
-                                    color: const Color(0xfffaf4ff),
-                                  ),
-                                  decoration: InputDecoration(
-                                    labelText: 'VidLooma link',
-                                    floatingLabelBehavior:
-                                        FloatingLabelBehavior.never,
-                                    labelStyle: text.bodyMedium?.copyWith(
-                                      color: const Color(0xffc6c8e4),
-                                    ),
-                                    prefixIcon: const Icon(
-                                      Icons.link_rounded,
-                                      size: 21,
-                                      color: Color(0xffada9d7),
-                                    ),
-                                    filled: true,
-                                    fillColor: const Color(0xff0f1326),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                        color: Color(0xff474b6b),
-                                      ),
-                                    ),
-                                    suffixIcon: Padding(
-                                      padding: const EdgeInsets.all(4),
-                                      child: Tooltip(
-                                        message: 'Paste from clipboard',
-                                        child: TextButton(
-                                          onPressed: () => _pasteLink(context),
-                                          style: TextButton.styleFrom(
-                                            foregroundColor: const Color(
-                                              0xffeddfff,
-                                            ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 8,
-                                            ),
-                                            minimumSize: const Size(48, 44),
-                                          ),
-                                          child: const Text('Paste'),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                FilledButton.icon(
-                                  onPressed: onOpenLink,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: const Color(0xffdac6ff),
-                                    foregroundColor: const Color(0xff221437),
-                                    minimumSize: const Size(0, 48),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    textStyle: text.labelLarge?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  icon: const Icon(Icons.play_arrow_rounded),
-                                  label: const Text('Open video'),
-                                ),
-                              ],
+                              onPressed: () => _pasteLink(context),
                             ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(
+                                color: Color(0xff575d7b),
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: const BorderSide(
+                                color: Color(0xff8df1ff),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton.icon(
+                          onPressed: onOpenLink,
+                          icon: const Icon(Icons.play_arrow_rounded),
+                          label: const Text('Open video'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 50),
+                            backgroundColor: const Color(0xff92ebff),
+                            foregroundColor: const Color(0xff08182c),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            textStyle: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 16,
+                                ),
                           ),
                         ),
                       ],
@@ -211,105 +229,149 @@ class MobileVideoHome extends StatelessWidget {
                   ),
                 ],
               ),
-              if (account != null && onProfile != null) ...[
-                const SizedBox(height: 16),
-                _PremiumEntry(account: account!, onProfile: onProfile!),
-              ],
-              const SizedBox(height: 12),
-              Material(
-                color: const Color(0xff121c31),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  side: const BorderSide(color: Color(0xff30445f)),
-                ),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 5,
-                  ),
-                  leading: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xff1b4d5b), Color(0xff213454)],
-                      ),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.video_library_outlined,
-                      color: Color(0xffa5f1f5),
-                    ),
-                  ),
-                  title: Text(
-                    'Play from this device',
-                    style: text.titleSmall?.copyWith(
-                      color: const Color(0xfff1f7ff),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'Choose one or more videos',
-                    style: text.bodySmall?.copyWith(
-                      color: const Color(0xffb1c3d9),
-                    ),
-                  ),
-                  trailing: const Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 20,
-                    color: Color(0xffa5f1f5),
-                  ),
-                  onTap: onOpenFiles,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextButtonTheme(
-                data: TextButtonThemeData(
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xffcbd2ec),
-                    minimumSize: const Size(0, 48),
-                  ),
-                ),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => _openPage(
-                        context,
-                        openPrivacyPolicy,
-                        'Could not open the privacy policy.',
-                      ),
-                      icon: const Icon(Icons.privacy_tip_outlined, size: 18),
-                      label: const Text('Privacy Policy'),
-                    ),
-                    TextButton.icon(
-                      onPressed: () => _openPage(
-                        context,
-                        openSupport,
-                        'Could not open support.',
-                      ),
-                      icon: const Icon(Icons.help_outline, size: 18),
-                      label: const Text('Support'),
-                    ),
-                  ],
-                ),
-              ),
-              if (showAdPreviews && (account?.allowAds ?? true)) ...[
-                const SizedBox(height: 23),
+              if (hasAds && showAdPreviews) ...[
+                const SizedBox(height: 14),
                 const _AdPreview(
                   title: 'Banner preview',
                   color: Color(0xff6d66d3),
                   compact: true,
                 ),
-                const SizedBox(height: 10),
+              ] else if (hasAds && onJoin != null) ...[
+                const SizedBox(height: 14),
+                HouseBanner(onTap: onJoin!),
+              ],
+              const SizedBox(height: 16),
+              Material(
+                color: const Color(0xff161e34),
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: [
+                    _QuickAction(
+                      icon: Icons.play_circle_outline_rounded,
+                      color: const Color(0xff93ebff),
+                      title: 'Play from this device',
+                      onTap: onOpenFiles,
+                    ),
+                    if (onDownloads != null) ...[
+                      const Divider(
+                        height: 1,
+                        indent: 66,
+                        endIndent: 16,
+                        color: Color(0xff303953),
+                      ),
+                      _QuickAction(
+                        icon: Icons.download_rounded,
+                        color: const Color(0xffbbafff),
+                        title: 'Your downloads',
+                        onTap: onDownloads,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (account != null && onProfile != null) ...[
+                const SizedBox(height: 16),
+                PremiumEntry(account: account!, onProfile: onProfile!),
+              ],
+              const SizedBox(height: 28),
+              const Text(
+                'WHY VIDLOOMA',
+                style: TextStyle(
+                  color: Color(0xffa0b1d0),
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.8,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 17),
+              LayoutBuilder(
+                builder: (context, bounds) {
+                  final single =
+                      bounds.maxWidth < 310 ||
+                      MediaQuery.textScalerOf(context).scale(14) > 17;
+                  return Wrap(
+                    spacing: 14,
+                    runSpacing: 16,
+                    children: [
+                      for (final (icon, label) in const [
+                        (Icons.link_rounded, 'Shared links'),
+                        (Icons.playlist_play_rounded, 'Local playlists'),
+                        (Icons.graphic_eq_rounded, 'Dialogue boost'),
+                        (Icons.subtitles_outlined, 'Subtitles'),
+                        (Icons.content_cut_rounded, 'Trim clips'),
+                        (Icons.auto_awesome_rounded, 'Video enhancement'),
+                      ])
+                        if (onDownloads != null ||
+                            icon == Icons.link_rounded ||
+                            icon == Icons.playlist_play_rounded ||
+                            icon == Icons.subtitles_outlined)
+                          SizedBox(
+                            width: single
+                                ? bounds.maxWidth
+                                : (bounds.maxWidth - 14) / 2,
+                            child: Row(
+                              children: [
+                                Icon(
+                                  icon,
+                                  color: const Color(0xff8ae5f2),
+                                  size: 21,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    style: const TextStyle(
+                                      color: Color(0xffced6ef),
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                    ],
+                  );
+                },
+              ),
+              if (hasAds && showAdPreviews) ...[
+                const SizedBox(height: 22),
                 const _AdPreview(
                   title: 'Inline ad preview',
                   color: Color(0xff387ea8),
                 ),
               ],
+              const SizedBox(height: 28),
+              const Center(
+                child: Text(
+                  'VidLooma  ·  v$hubVersion',
+                  style: TextStyle(
+                    color: Color(0xff9da9c4),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  TextButton(
+                    onPressed: () => _openPage(
+                      context,
+                      openPrivacyPolicy,
+                      'Could not open the privacy policy.',
+                    ),
+                    child: const Text('Privacy Policy'),
+                  ),
+                  TextButton(
+                    onPressed: () => _openPage(
+                      context,
+                      openSupport,
+                      'Could not open support.',
+                    ),
+                    child: const Text('Support'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -318,98 +380,99 @@ class MobileVideoHome extends StatelessWidget {
   }
 }
 
-class _PremiumEntry extends StatelessWidget {
-  const _PremiumEntry({required this.account, required this.onProfile});
-  final ViewerAccount account;
-  final VoidCallback onProfile;
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.icon,
+    required this.title,
+    required this.color,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final Color color;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final active = account.premium;
-    final checking = account.pending || account.restoreRequired;
-    return Material(
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: const BorderSide(color: Color(0xffb88a55)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xff503523), Color(0xff372633), Color(0xff201b34)],
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.11),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, color: color, size: 23),
           ),
-        ),
-        child: InkWell(
-          onTap: onProfile,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-            child: Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xff302032),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xffb88a55)),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: active ? const PremiumCrown() : const CrownMark(),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        account.viewer?.displayName ?? 'My VidLooma',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.labelMedium?.copyWith(
-                          color: const Color(0xffffe3c2),
-                        ),
-                      ),
-                      Text(
-                        active
-                            ? 'Premium active'
-                            : checking
-                            ? 'Check Premium'
-                            : 'Go Premium',
-                        style: text.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: const Color(0xffffd79d),
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        active
-                            ? 'Ad-free viewing · Manage subscription'
-                            : checking
-                            ? 'Review your Google Play purchase'
-                            : 'Skip the 10-second wait and watch ad-free.',
-                        style: text.bodySmall?.copyWith(
-                          color: const Color(0xfff1dfe5),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  size: 24,
-                  color: Color(0xffffd79d),
-                ),
-              ],
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
+          const Icon(Icons.chevron_right_rounded, color: Color(0xff97a2c1)),
+        ],
+      ),
+    ),
+  );
+}
+
+/// First-party placement, with no ad SDK requests or third-party impressions.
+class HouseBanner extends StatelessWidget {
+  const HouseBanner({super.key, required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0xff201e3e),
+    borderRadius: BorderRadius.circular(16),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+        child: Row(
+          children: [
+            const Icon(Icons.movie_creation_outlined, color: Color(0xffcfb9ff)),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Advertisement · VidLooma',
+                    style: TextStyle(fontSize: 11, color: Color(0xffc1b5e6)),
+                  ),
+                  Text(
+                    'Join clips into one video',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_outward_rounded,
+              size: 19,
+              color: Color(0xffc1b5e6),
+            ),
+          ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _CinematicBackdrop extends StatelessWidget {
@@ -450,8 +513,8 @@ class _CinematicBackdrop extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 colors: [
                   Color(0x03100d24),
-                  Color(0x14100d24),
-                  Color(0x550c101f),
+                  Color(0x74100d24),
+                  Color(0xad0c101f),
                   Color(0xff0d1427),
                 ],
                 stops: [0, 0.35, 0.77, 1],

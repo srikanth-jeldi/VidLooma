@@ -9,8 +9,11 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'ai_export.dart';
+import 'connection_help.dart';
+import 'mobile_hub.dart';
 import 'mobile_video_home.dart';
 import 'viewer_account.dart';
+import 'viewer_library.dart';
 import 'viewer_profile.dart';
 import 'watch_link.dart';
 
@@ -132,7 +135,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   late final _controller = VideoController(_player);
   final _videoKey = GlobalKey<VideoState>();
   late final StreamSubscription<String> _errors;
-  List<PlatformFile> _files = [];
+  List<LocalVideo> _files = [];
+  final _library = ViewerLibrary();
+  AppLifecycleListener? _lifecycle;
+  HubTab _tab = HubTab.home;
   bool _picking = false;
   bool _openingWatchLink = false;
   final _watchLink = TextEditingController();
@@ -142,6 +148,29 @@ class _PlayerScreenState extends State<PlayerScreen> {
     profile: _SoundProfile.original,
     applying: false,
   ));
+
+  Future<void> _refreshLibrary() async {
+    final account = _account;
+    if (!mounted ||
+        account == null ||
+        !account.sessionLoaded ||
+        account.busy ||
+        (account.hasSession && account.viewer == null)) {
+      return;
+    }
+    try {
+      await _library.refresh(account.viewer?.id);
+    } on PlatformException {
+      _showError('Could not load your library. Try opening it again.');
+    }
+  }
+
+  void _selectTab(HubTab tab) {
+    setState(() => _tab = tab);
+    if (tab == HubTab.library || tab == HubTab.you) {
+      unawaited(_refreshLibrary());
+    }
+  }
 
   Future<void> _openProfile() async {
     if (_showingProfile || !mounted || _account == null) return;
@@ -172,6 +201,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     setState(() => _openingWatchLink = true);
     try {
+      FocusScope.of(context).unfocus();
+      if (Platform.isAndroid && await _library.networkStatus() == 'offline') {
+        if (!mounted || !await showConnectionHelp(context)) return;
+      }
+      if (!mounted) return;
       await openWatchLink(link, allowAds: _account?.allowAds ?? false);
     } on PlatformException catch (error) {
       _showError(error.message ?? 'Could not open the watch link.');
@@ -188,8 +222,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
   Future<void> _showCutter() async {
     final index = _player.state.playlist.index;
     final duration = _player.state.duration.inMilliseconds;
-    if (_exporting || index < 0 || index >= _files.length || duration < 100)
+    if (_exporting || index < 0 || index >= _files.length || duration < 100) {
       return;
+    }
     final file = _files[index];
     var range = RangeValues(0, duration.toDouble());
     final selected = await showModalBottomSheet<RangeValues>(
@@ -332,8 +367,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   Expanded(
                     child: ReorderableListView.builder(
                       itemCount: clips.length,
-                      onReorder: (oldIndex, newIndex) => setSheetState(() {
-                        if (newIndex > oldIndex) newIndex--;
+                      onReorderItem: (oldIndex, newIndex) => setSheetState(() {
                         clips.insert(newIndex, clips.removeAt(oldIndex));
                       }),
                       itemBuilder: (context, index) => ListTile(
@@ -370,10 +404,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     }
     _joinDraft = clips;
     if (action == 'preview') {
-      setState(() => _files = clips);
-      await _player.open(
-        Playlist(clips.map((file) => Media(file.uri.toString())).toList()),
-      );
+      await _playVideos(clips.map(_localVideo).toList());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -528,11 +559,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   Future<void> _closeMedia() async {
     await _player.stop();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _files = [];
         _queue = false;
       });
+    }
   }
 
   Widget _desktopMenu() {
@@ -685,6 +717,10 @@ class _PlayerScreenState extends State<PlayerScreen> {
   void initState() {
     super.initState();
     _errors = _player.stream.error.listen(_showError);
+    if (_account != null) {
+      _account.addListener(_refreshLibrary);
+      _lifecycle = AppLifecycleListener(onResume: _refreshLibrary);
+    }
     unawaited(_account?.start(_openProfile));
   }
 
@@ -697,6 +733,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
   @override
   void dispose() {
+    _lifecycle?.dispose();
+    _account?.removeListener(_refreshLibrary);
+    _library.dispose();
     _watchLink.dispose();
     _account?.dispose();
     _soundSettings.dispose();
@@ -704,6 +743,21 @@ class _PlayerScreenState extends State<PlayerScreen> {
     unawaited(_trimPreview?.cancel());
     unawaited(_player.dispose());
     super.dispose();
+  }
+
+  LocalVideo _localVideo(PlatformFile file) => (uri: file.uri, name: file.name);
+
+  Future<void> _playVideos(List<LocalVideo> files) async {
+    setState(() => _files = files);
+    try {
+      await _player.open(
+        Playlist(files.map((file) => Media(file.uri.toString())).toList()),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showError('Could not play this video.');
+      await _closeMedia();
+    }
   }
 
   Future<void> _openFiles() async {
@@ -718,10 +772,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
           )
           .toList();
       if (files.isEmpty) return;
-      setState(() => _files = files);
-      await _player.open(
-        Playlist(files.map((file) => Media(file.uri.toString())).toList()),
-      );
+      await _playVideos(files.map(_localVideo).toList());
     } catch (_) {
       _showError('Could not open the selected media.');
     } finally {
@@ -755,10 +806,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
         await file.readAsBytes(),
         allowMalformed: true,
       );
-      if (mounted)
+      if (mounted) {
         await _player.setSubtitleTrack(
           SubtitleTrack.data(subtitle, title: file.name),
         );
+      }
     } catch (_) {
       _showError('Could not open the subtitle file.');
     }
@@ -901,8 +953,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                   builder: (context, selection) {
                     final tracks = available.data;
                     final selected = selection.data;
-                    if (tracks == null || selected == null)
+                    if (tracks == null || selected == null) {
                       return const SizedBox.shrink();
+                    }
                     return Column(
                       children: [
                         _trackSection<AudioTrack>(
@@ -1006,8 +1059,34 @@ class _PlayerScreenState extends State<PlayerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    if (_account != null && _files.isEmpty) {
+      return MobileHub(
+        account: _account,
+        library: _library,
+        tab: _tab,
+        select: _selectTab,
+        onProfile: _openProfile,
+        onJoin: _picking || _exporting ? null : _showJoiner,
+        link: _watchLink,
+        openLink: _openingWatchLink ? null : _openWatchLink,
+        openFiles: _picking ? null : _openFiles,
+        play: (file) => _playVideos([file]),
+      );
+    }
+    if (!Platform.isAndroid) return _playerPage();
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) unawaited(_closeMedia());
+      },
+      child: _playerPage(),
+    );
+  }
+
+  Widget _playerPage() => Scaffold(
     appBar: AppBar(
+      leading: Platform.isAndroid ? BackButton(onPressed: _closeMedia) : null,
       title: Row(
         children: [
           Image.asset('assets/logo.png', width: 34, height: 34),
@@ -1084,15 +1163,12 @@ class _PlayerScreenState extends State<PlayerScreen> {
         Expanded(
           child: SafeArea(
             child: _files.isEmpty
-                ? (Platform.isAndroid || Platform.isIOS)
+                ? Platform.isIOS
                       ? MobileVideoHome(
-                          account: _account,
-                          onProfile: _openProfile,
                           linkController: _watchLink,
                           onOpenLink: _openingWatchLink ? null : _openWatchLink,
                           onOpenFiles: _picking ? null : _openFiles,
-                          showAdPreviews:
-                              Platform.isAndroid && androidAdPreviewEnabled,
+                          showAdPreviews: false,
                         )
                       : Center(
                           child: Column(

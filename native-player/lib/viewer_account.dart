@@ -128,8 +128,10 @@ class ViewerAccount extends ChangeNotifier with WidgetsBindingObserver {
       !_syncAgain &&
       !pending &&
       !restoreRequired &&
-      (!hasSession || connected && !premium);
+      !premium &&
+      (!hasSession || connected);
   bool get hasSession => _token != null;
+  bool get sessionLoaded => _initialized;
 
   Future<void> start(VoidCallback showPremium) async {
     WidgetsBinding.instance.addObserver(this);

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
+const _gold = Color(0xffffd595);
+const _goldGradient = LinearGradient(
+  colors: [Color(0xffffe9ad), Color(0xffffc572), Color(0xffffaf79)],
+);
+
 class PremiumHero extends StatelessWidget {
-  const PremiumHero({
-    super.key,
-    this.active = false,
-    this.freeOnly = false,
-  });
+  const PremiumHero({super.key, this.active = false, this.freeOnly = false});
 
   final bool active;
   final bool freeOnly;
@@ -67,7 +68,7 @@ class PremiumHero extends StatelessWidget {
           ),
           Container(
             constraints: const BoxConstraints(minHeight: 148),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(25),
               border: Border.all(color: const Color(0xff644d73)),
@@ -79,13 +80,25 @@ class PremiumHero extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'VIDLOOMA PREMIUM',
-                    style: text.labelSmall?.copyWith(
-                      letterSpacing: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xffffcf92),
-                    ),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.workspace_premium_rounded,
+                        size: 21,
+                        color: _gold,
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'VIDLOOMA PREMIUM',
+                          style: text.labelSmall?.copyWith(
+                            letterSpacing: 1.4,
+                            fontWeight: FontWeight.w800,
+                            color: _gold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Semantics(
@@ -119,14 +132,15 @@ class PremiumBenefits extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const gold = Color(0xffffcf92);
     final text = Theme.of(context).textTheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xff63483e)),
-        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xff443651)),
+        borderRadius: BorderRadius.circular(22),
         gradient: const LinearGradient(
-          colors: [Color(0xff312330), Color(0xff201c34)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xff2a2033), Color(0xff17172e)],
         ),
       ),
       child: Padding(
@@ -139,7 +153,7 @@ class PremiumBenefits extends StatelessWidget {
               child: Text(
                 'Premium benefits',
                 style: text.titleMedium?.copyWith(
-                  color: gold,
+                  color: _gold,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -153,8 +167,17 @@ class PremiumBenefits extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 9),
                 child: Row(
                   children: [
-                    Icon(icon, size: 19, color: gold),
-                    const SizedBox(width: 10),
+                    DecoratedBox(
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0x19ffc37e),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(7),
+                        child: Icon(icon, size: 18, color: _gold),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         label,
@@ -180,67 +203,117 @@ class PlanOption extends StatelessWidget {
     required this.price,
     required this.selected,
     required this.onSelected,
+    this.savings,
+    this.monthlyRate,
   });
 
   final String label;
   final String price;
   final bool selected;
   final VoidCallback? onSelected;
+  final String? savings;
+  final String? monthlyRate;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Semantics(
-      selected: selected,
+      checked: selected,
+      enabled: onSelected != null,
       inMutuallyExclusiveGroup: true,
       child: Material(
-        color: selected ? const Color(0xff2e2239) : const Color(0xff19192d),
+        color: const Color(0xff18182d),
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(15),
+          borderRadius: BorderRadius.circular(19),
           side: BorderSide(
-            color: selected ? const Color(0xffc59568) : const Color(0xff3d3754),
+            width: selected ? 1.8 : 1,
+            color: selected ? _gold : const Color(0xff36334e),
           ),
         ),
         child: InkWell(
           onTap: onSelected,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 52),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: selected
+                  ? const LinearGradient(
+                      colors: [Color(0xff402d2c), Color(0xff252039)],
+                    )
+                  : null,
+            ),
+            padding: const EdgeInsets.all(14),
             child: Row(
               children: [
-                Expanded(
-                  child: OverflowBar(
-                    alignment: MainAxisAlignment.spaceBetween,
-                    spacing: 8,
-                    overflowSpacing: 3,
-                    children: [
-                      Text(
-                        label,
-                        style: text.titleMedium?.copyWith(
-                          color: const Color(0xfff8efff),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      Text(
-                        price,
-                        style: text.titleMedium?.copyWith(
-                          color: selected
-                              ? const Color(0xfff1c694)
-                              : const Color(0xfff6ecff),
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  color: selected ? _gold : const Color(0xff9f93b8),
+                  size: 22,
                 ),
                 const SizedBox(width: 12),
-                Icon(
-                  selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: selected
-                      ? const Color(0xfff1c694)
-                      : const Color(0xff9f93b8),
-                  size: 21,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      OverflowBar(
+                        alignment: MainAxisAlignment.spaceBetween,
+                        spacing: 8,
+                        overflowSpacing: 3,
+                        children: [
+                          Text(
+                            label,
+                            style: text.titleMedium?.copyWith(
+                              color: const Color(0xfff8efff),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            price,
+                            style: text.titleMedium?.copyWith(
+                              color: selected ? _gold : const Color(0xfff6ecff),
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (monthlyRate != null || savings != null) ...[
+                        const SizedBox(height: 7),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (savings != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  gradient: _goldGradient,
+                                ),
+                                child: Text(
+                                  savings!,
+                                  style: text.labelSmall?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: const Color(0xff362030),
+                                  ),
+                                ),
+                              ),
+                            if (monthlyRate != null)
+                              Text(
+                                monthlyRate!,
+                                style: text.bodySmall?.copyWith(
+                                  color: const Color(0xffd5cde0),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -249,4 +322,41 @@ class PlanOption extends StatelessWidget {
       ),
     );
   }
+}
+
+class PremiumAction extends StatelessWidget {
+  const PremiumAction({
+    super.key,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: onPressed,
+    style:
+        FilledButton.styleFrom(
+          backgroundColor: _gold,
+          foregroundColor: const Color(0xff22172d),
+          minimumSize: const Size.fromHeight(54),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          textStyle: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w800),
+        ).copyWith(
+          backgroundBuilder: (context, states, child) =>
+              states.contains(WidgetState.disabled)
+              ? child!
+              : Ink(
+                  decoration: const ShapeDecoration(
+                    gradient: _goldGradient,
+                    shape: StadiumBorder(),
+                  ),
+                  child: child,
+                ),
+        ),
+    child: Text(label, textAlign: TextAlign.center),
+  );
 }

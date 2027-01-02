@@ -12,6 +12,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONObject
 import java.security.KeyStore
 import java.util.concurrent.Executors
 import javax.crypto.AEADBadTagException
@@ -22,12 +23,22 @@ import javax.crypto.spec.GCMParameterSpec
 
 // SharedPreferences is single-process. Keep the only reader/writer in the
 // default app process and let the isolated :watch process read through Binder.
+// Only the bounded public visit metadata travels in the other direction.
 class ViewerSessionProvider : ContentProvider() {
     override fun onCreate() = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        check(Binder.getCallingUid() == Process.myUid() && method == READ)
-        return Bundle().apply { putString(TOKEN, read(requireNotNull(context))) }
+        check(Binder.getCallingUid() == Process.myUid())
+        return when (method) {
+            READ -> session(requireNotNull(context))
+            VISIT -> {
+                requireNotNull(extras)
+                visits.add(arg, extras.getString("url").orEmpty(), extras.getString("title").orEmpty(),
+                    extras.getString("creator").orEmpty())
+                Bundle.EMPTY
+            }
+            else -> throw IllegalArgumentException("Unsupported viewer operation")
+        }
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
@@ -42,6 +53,9 @@ class ViewerSessionProvider : ContentProvider() {
         private const val ALIAS = "vidlooma.viewer.v1"
         private const val TOKEN = "token"
         private const val READ = "readViewerSession"
+        private const val VISIT = "recordVisit"
+        private const val GENERATION = "generation"
+        internal val visits = VisitQueue()
         private const val IV_LENGTH = 12
         private const val TAG_BITS = 128
         private const val TRANSFORM = "AES/GCM/NoPadding"
@@ -50,9 +64,42 @@ class ViewerSessionProvider : ContentProvider() {
         internal fun uri(context: Context): Uri =
             Uri.parse("content://${context.packageName}.viewer-session")
 
-        internal fun readFromWatch(context: Context): String? {
+        @Synchronized
+        private fun session(context: Context) = Bundle().apply {
+            putString(TOKEN, read(context))
+            visits.remember(hubPreferences(context).getBoolean("remember", true))
+            putString(GENERATION, visits.generation)
+        }
+
+        internal fun hubPreferences(context: Context) =
+            context.getSharedPreferences("vidlooma_hub", Context.MODE_PRIVATE)
+
+        @Synchronized
+        internal fun writeLibrary(context: Context, json: String) {
+            val enabled = JSONObject(json).optBoolean("remember", true)
+            if (!enabled) visits.remember(false)
+            check(hubPreferences(context).edit()
+                .putBoolean("remember", enabled).putString("library", json).commit())
+            visits.remember(enabled)
+        }
+
+        internal class WatchSession(val token: String?, val generation: String?)
+
+        internal fun readFromWatch(context: Context): WatchSession {
             val result = checkNotNull(context.contentResolver.call(uri(context), READ, null, null))
-            return result.getString(TOKEN)
+            return WatchSession(result.getString(TOKEN), result.getString(GENERATION))
+        }
+
+        internal fun recordVisit(context: Context, generation: String, url: String, title: String, creator: String) {
+            val metadata = Bundle().apply {
+                putString("url", url)
+                putString("title", title)
+                putString("creator", creator)
+            }
+            worker.execute {
+                // A stopped main process must not interrupt the video.
+                runCatching { context.contentResolver.call(uri(context), VISIT, generation, metadata) }
+            }
         }
 
         private fun preferences(context: Context) =
@@ -104,6 +151,7 @@ class ViewerSessionProvider : ContentProvider() {
                 // Delete the key too, so an old ciphertext cannot revive a session.
                 val changed = prefs.contains(TOKEN)
                 val committed = prefs.edit().remove(TOKEN).commit()
+                visits.clear()
                 if (changed) context.contentResolver.notifyChange(uri(context), null, 0)
                 KeyStore.getInstance(KEYSTORE).apply { load(null) }.deleteEntry(ALIAS)
                 check(committed)
@@ -119,6 +167,7 @@ class ViewerSessionProvider : ContentProvider() {
                 save(context, null)
                 error("Session could not be saved.")
             }
+            visits.clear()
             context.contentResolver.notifyChange(uri(context), null, 0)
         }
     }

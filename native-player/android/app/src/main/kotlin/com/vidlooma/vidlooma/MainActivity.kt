@@ -32,6 +32,13 @@ class MainActivity : FlutterActivity() {
     private var exporting = false
     private var temporaryOutput: File? = null
     private var premium: PremiumBridge? = null
+    private var hub: HubBridge? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (hub?.handlePickerResult(requestCode, resultCode, data) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -39,6 +46,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        hub?.dispose()
+        hub = null
         premium?.dispose()
         premium = null
         super.cleanUpFlutterEngine(flutterEngine)
@@ -47,6 +56,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         premium = PremiumBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        hub = HubBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vidlooma/watch")
             .setMethodCallHandler { call, result ->
                 val informationPage = when (call.method) {

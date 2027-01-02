@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="watch_loading">Loading shared video</string>
-    <string name="watch_network_error">Couldn’t load this watch page. Check your connection and try again.</string>
-    <string name="watch_retry">Try again</string>
+    <string name="watch_network_error">Couldn’t open this video</string>
+    <string name="watch_network_generic">Check your connection and try the link again.</string>
+    <string name="watch_network_online">Your network is connected. Try again or check the link with the person who shared it.</string>
+    <string name="watch_network_offline">Android couldn’t confirm internet access. Check your Wi-Fi or mobile data, then tap Retry.</string>
+    <string name="watch_network_vpn">A VPN is connected. You can retry with it on or try another trusted network.</string>
+    <string name="watch_network_proxy">A proxy is configured. You can retry with it on or check your network settings.</string>
+    <string name="watch_settings">Open settings</string>
+    <string name="watch_support">Contact support</string>
+    <string name="watch_unavailable">This device can’t open that option.</string>
+    <string name="watch_retry">Retry</string>
     <string name="watch_advertisement">Advertisement</string>
     <string name="watch_ad_privacy">Ad privacy options</string>
     <string name="watch_ad_privacy_error">Privacy options could not load. Please try again.</string>

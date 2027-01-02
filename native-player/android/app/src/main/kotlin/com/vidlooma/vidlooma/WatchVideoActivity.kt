@@ -24,11 +24,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.ProgressBar
-import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -41,10 +38,11 @@ import java.util.concurrent.Executors
 class WatchVideoActivity : Activity() {
     private lateinit var frame: FrameLayout
     private lateinit var loading: ProgressBar
-    private lateinit var error: LinearLayout
+    private lateinit var error: WatchConnectionHelp
     private lateinit var watchUrl: String
     private var webView: WebView? = null
     private var banner: WatchBanner? = null
+    private val visits = WatchVisits()
     private var fullscreen: View? = null
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
     private var backCallback: OnBackInvokedCallback? = null
@@ -80,22 +78,9 @@ class WatchVideoActivity : Activity() {
         watchUrl = url
         frame = FrameLayout(this).apply { setBackgroundColor(BACKGROUND) }
         loading = ProgressBar(this).apply { contentDescription = getString(R.string.watch_loading) }
-        error = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            visibility = View.GONE
-            addView(TextView(context).apply {
-                setText(R.string.watch_network_error)
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-            })
-            addView(Button(context).apply {
-                setText(R.string.watch_retry)
-                setOnClickListener { startWatch() }
-            })
-        }
+        error = WatchConnectionHelp(this) { startWatch() }
         frame.addView(loading, centered())
-        frame.addView(error, centered())
+        frame.addView(error, matchFrame().apply { gravity = Gravity.CENTER })
         if (allowAds && !previewAds) {
             banner = createWatchBanner(this)
         }
@@ -109,7 +94,7 @@ class WatchVideoActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || !::frame.isInitialized || opening || webView != null) return
+        if (!hasFocus || !::frame.isInitialized || opening || webView != null || error.visibility == View.VISIBLE) return
         opening = true
         // Allow Android to deliver window focus before initializing the WebView provider.
         frame.postDelayed({
@@ -175,10 +160,12 @@ class WatchVideoActivity : Activity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(player, false)
         banner?.attach(player, watchUrl)
+        visits.attach(player, watchUrl)
         player.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 if (webView !== view) return
                 banner?.resetPage()
+                visits.reset()
                 closeFullscreen()
                 // The initial tap has expired by the end of a sponsor break.
                 // Allow inline media and resume only on validated watch pages.
@@ -226,7 +213,10 @@ class WatchVideoActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (webView != view || error.visibility == View.VISIBLE) return
                 loading.visibility = View.GONE
-                if (url == watchUrl && view.url == watchUrl) banner?.observePage(view)
+                if (url == watchUrl && view.url == watchUrl) {
+                    banner?.observePage(view)
+                    visits.observePage(view)
+                }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
@@ -279,7 +269,8 @@ class WatchVideoActivity : Activity() {
                 val session = runCatching { ViewerSessionProvider.readFromWatch(app) }
                 runOnUiThread {
                     if (webView != player || isFinishing || isDestroyed) return@runOnUiThread
-                    val token = session.getOrNull()
+                    visits.generation = session.getOrNull()?.generation
+                    val token = session.getOrNull()?.token
                     when {
                         session.isFailure -> showError()
                         token == null -> player.loadUrl(watchUrl)
@@ -296,15 +287,19 @@ class WatchVideoActivity : Activity() {
     }
 
     private fun showError() {
+        visits.reset()
         banner?.resetPage()
         closeFullscreen()
         loading.visibility = View.GONE
         webView?.visibility = View.GONE
         error.visibility = View.VISIBLE
+        error.refresh()
         error.announceForAccessibility(getString(R.string.watch_network_error))
     }
 
     private fun disposeWatch() {
+        visits.reset()
+        visits.generation = null
         banner?.resetPage()
         SessionObserver.screens.remove(this)
         closeFullscreen()
@@ -365,6 +360,7 @@ class WatchVideoActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (::error.isInitialized && error.visibility == View.VISIBLE) error.refresh()
         webView?.onResume()
         banner?.setForeground(true)
     }
@@ -408,7 +404,7 @@ class WatchVideoActivity : Activity() {
         private const val WEB_WATCH_ORIGIN = "https://vidlooma.onrender.com"
         const val PRIVACY_POLICY_URL = "$WEB_WATCH_ORIGIN/privacy"
         const val SUPPORT_URL = "$WEB_WATCH_ORIGIN/support"
-        private const val ACCOUNT_DELETION_URL = "$WEB_WATCH_ORIGIN/account-deletion"
+        const val ACCOUNT_DELETION_URL = "$WEB_WATCH_ORIGIN/account-deletion"
         private const val ACCOUNT_DELETION_STUDIO_URL = "$WEB_WATCH_ORIGIN/studio?account=delete"
         private const val PREMIUM_URL = "$WEB_WATCH_ORIGIN/premium"
         private val WATCH_INFORMATION_URLS = setOf(
